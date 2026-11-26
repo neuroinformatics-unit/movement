@@ -419,17 +419,11 @@ def napari_layers_to_ds(
     confidence_da = live_das["confidence"]
 
     # Reconstruct the position array from the live napari Points layer
-    position_df = position_df.melt(
-        id_vars=["time", "frame", "keypoint", "individual"],
-        value_vars=["x", "y"],
-        var_name="space",
-        value_name="position",
-    )
     position_da = (
-        position_df.set_index(["time", "space", "keypoint", "individual"])[
-            "position"
-        ]
+        position_df.set_index(["time", "keypoint", "individual"])[["x", "y"]]
         .to_xarray()
+        .to_dataarray("space")
+        .transpose("time", "space", "keypoint", "individual")
         .reindex(coords)
     )
 
