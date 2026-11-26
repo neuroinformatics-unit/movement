@@ -408,6 +408,57 @@ def test_napari_layers_to_ds_bboxes_not_implemented():
         )
 
 
+def test_added_point_with_stale_time_feature(valid_poses_dataset):
+    """Test that an added point is placed by its frame, not its ``time``.
+
+    Points added in napari inherit the features of the last selected
+    point, including ``time``, so the live ``time`` feature of an added
+    point may be stale. The reconstructed dataset should place the added
+    point's position and confidence at the frame it was added in.
+    """
+    ds = valid_poses_dataset.copy(deep=True)
+    ds["confidence"].loc[{"keypoint": "centroid", "individual": "id_0"}] = (
+        np.linspace(0.1, 1.0, ds.sizes["time"])
+    )
+    napari_tracks, _, features_with_nans = ds_to_napari_layers(ds)
+
+    # Treat the centroid of id_0 at frame 5 as missing at load
+    is_centroid_id_0 = (features_with_nans["keypoint"] == "centroid") & (
+        features_with_nans["individual"] == "id_0"
+    )
+    is_missing = (
+        is_centroid_id_0 & (features_with_nans["time"] == 5)
+    ).to_numpy()
+    features_with_nans["position_is_nan"] = is_missing
+
+    # Re-add it in napari after selecting the same track at frame 4:
+    # the new point gets frame 5 but inherits frame 4's features
+    selected = (
+        is_centroid_id_0 & (features_with_nans["time"] == 4)
+    ).to_numpy()
+    napari_points = np.vstack(
+        (napari_tracks[~is_missing, 1:], napari_tracks[is_missing, 1:])
+    )
+    # napari layer features are a DataFrame with one row per live point
+    features = pd.concat(
+        (
+            features_with_nans[~is_missing],
+            features_with_nans[selected],
+        )
+    ).reset_index(drop=True)
+
+    reconstructed_ds = napari_layers_to_ds(
+        napari_points, features, features_with_nans, attrs=ds.attrs
+    )
+
+    expected_ds = ds.copy(deep=True)
+    added_point = {"time": 5, "keypoint": "centroid", "individual": "id_0"}
+    expected_ds["confidence"].loc[added_point] = ds["confidence"].sel(
+        added_point | {"time": 4}
+    )
+    xr.testing.assert_equal(reconstructed_ds, expected_ds)
+
+
 @pytest.mark.parametrize("dtype", [float, object])
 def test_missing_edited_flags_load_as_false(valid_poses_dataset, dtype):
     """Test that NaN ``edited`` flags are loaded as ``False``.
