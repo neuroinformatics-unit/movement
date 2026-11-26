@@ -383,19 +383,20 @@ def napari_layers_to_ds(
         )
 
         # Use the frame coordinate from the live napari layer as the
-        # source of truth for time. This avoids relying on
-        # features["time"], which may become stale when users add
-        # points in napari because new points inherit the features of
-        # the last selected point.
+        # source of truth for time, also for the live features.
+        # features["time"] may become stale when users add points
+        # in napari because new points inherit the features of the
+        # last selected point.
         position_df["time"] = (
             position_df["frame"] / fps if fps else position_df["frame"]
         )
+        # (assign returns a copy, leaving the live layer's features intact)
+        features = features.assign(time=position_df["time"].to_numpy())
 
         position_df["keypoint"] = features["keypoint"].to_numpy()
         position_df["individual"] = features["individual"].to_numpy()
         # Points dragged in napari gain an `edited` flag; the column is
         # absent until the first drag.
-        # (assign returns a copy, leaving the live layer's features intact)
         if "edited" not in features.columns:
             features = features.assign(edited=False)
 
