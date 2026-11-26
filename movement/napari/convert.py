@@ -12,22 +12,15 @@ from movement.validators.datasets import DS_TYPE_VALIDATORS
 
 def _construct_features_dataframe(ds: xr.Dataset) -> pd.DataFrame:
     """Construct a features DataFrame from a ``movement`` dataset."""
-    data = {
-        "individual": ds.coords["individual"].values,
-        "time": ds.coords["time"].values,
-        "confidence": ds["confidence"].values.flatten(),
-    }
-    desired_order = list(data.keys())
+    data = {"individual": ds.coords["individual"].values}
     if "keypoint" in ds.coords:
         data["keypoint"] = ds.coords["keypoint"].values
-        desired_order.insert(1, "keypoint")
+    data["time"] = ds.coords["time"].values
+    data["confidence"] = ds["confidence"].values.flatten()
     if "edited" in ds:
         edited = ds["edited"].fillna(False).astype(bool)
         data["edited"] = edited.values.flatten()
-        desired_order.append("edited")
-
-    # sort
-    return pd.DataFrame(data).reindex(columns=desired_order)
+    return pd.DataFrame(data)
 
 
 def _construct_track_and_time_cols(ds: xr.Dataset) -> np.ndarray:
