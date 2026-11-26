@@ -336,6 +336,33 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
     )
 
 
+@pytest.mark.parametrize("fps", [None, 2.0])
+def test_roundtrip_with_offset_time(valid_poses_dataset, fps):
+    """Test the round trip for time coordinates not starting at 0.
+
+    The napari frame column is the index along the ``time`` axis,
+    so it must be mapped back onto the original time coordinates.
+    """
+    ds = valid_poses_dataset.copy(deep=True)
+    time = np.arange(ds.sizes["time"]) + 5
+    if fps is not None:
+        ds.attrs["fps"] = fps
+        time = time / fps
+    ds = ds.assign_coords(time=time)
+    napari_tracks, _, features_with_nans = ds_to_napari_layers(ds)
+    features_with_nans["position_is_nan"] = False
+
+    # No NaN positions, so every loaded point is live
+    reconstructed_ds = napari_layers_to_ds(
+        napari_tracks[:, 1:],
+        features_with_nans,
+        features_with_nans,
+        attrs=ds.attrs,
+    )
+
+    xr.testing.assert_equal(reconstructed_ds, ds)
+
+
 # NaN scenarios shared by the napari-layer round-trip tests below.
 # Each entry is passed to ``valid_poses_path_and_ds_with_localised_nans``
 # (or is ``None`` for the no-NaN case) to place missing data at a known
