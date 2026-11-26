@@ -380,9 +380,14 @@ def napari_layers_to_ds(
 
     # Get full coordinates from the original features with NaNs
     time_coords = np.sort(features_with_nans["time"].unique())
-    space_coords = ["x", "y"]
-    keypoint_coords = features_with_nans["keypoint"].unique().tolist()
-    individual_coords = features_with_nans["individual"].unique().tolist()
+    coords = {
+        "time": time_coords,
+        "space": ["x", "y"],
+        "keypoint": features_with_nans["keypoint"].unique().tolist(),
+        "individual": features_with_nans["individual"].unique().tolist(),
+    }
+    # Coordinates of the variables without a space dimension
+    point_coords = {k: v for k, v in coords.items() if k != "space"}
 
     # Build position dataframe from napari's live point layer data
     position_df = pd.DataFrame(points_as_napari, columns=["frame", "y", "x"])
@@ -411,11 +416,7 @@ def napari_layers_to_ds(
             ["confidence", "edited"]
         ]
         .to_xarray()
-        .reindex(
-            time=time_coords,
-            keypoint=keypoint_coords,
-            individual=individual_coords,
-        )
+        .reindex(point_coords)
     )
     confidence_da = live_das["confidence"]
 
@@ -431,12 +432,7 @@ def napari_layers_to_ds(
             "position"
         ]
         .to_xarray()
-        .reindex(
-            time=time_coords,
-            space=space_coords,
-            keypoint=keypoint_coords,
-            individual=individual_coords,
-        )
+        .reindex(coords)
     )
 
     removed = removed_points_mask(
@@ -450,11 +446,7 @@ def napari_layers_to_ds(
             ["confidence", "position_is_nan", "removed"]
         ]
         .to_xarray()
-        .reindex(
-            time=time_coords,
-            keypoint=keypoint_coords,
-            individual=individual_coords,
-        )
+        .reindex(point_coords)
     )
     # A point counts as edited if it was dragged in napari or removed
     edited_da = (
@@ -467,12 +459,7 @@ def napari_layers_to_ds(
             "confidence": confidence_da,
             "edited": edited_da,
         },
-        coords={
-            "time": time_coords,
-            "space": space_coords,
-            "keypoint": keypoint_coords,
-            "individual": individual_coords,
-        },
+        coords=coords,
         attrs=attrs if attrs is not None else {},
     )
     # Drop keypoints/individuals with no data left; never `time`.
