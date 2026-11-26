@@ -368,7 +368,6 @@ def napari_layers_to_ds(
     with NaN values for position and confidence.
 
     """
-    fps = attrs.get("fps") if attrs is not None else None
 
     if "keypoint" in features.columns:
         # Get full coordinates from the original features with NaNs
@@ -382,14 +381,13 @@ def napari_layers_to_ds(
             points_as_napari, columns=["frame", "y", "x"]
         )
 
-        # Use the frame coordinate from the live napari layer as the
-        # source of truth for time, also for the live features.
+        # Use the frame coordinate from the live napari layer, i.e. the
+        # index along the time axis, as the source of truth for time,
+        # also for the live features.
         # features["time"] may become stale when users add points
         # in napari because new points inherit the features of the
         # last selected point.
-        position_df["time"] = (
-            position_df["frame"] / fps if fps else position_df["frame"]
-        )
+        position_df["time"] = time_coords[position_df["frame"].astype(int)]
         # (assign returns a copy, leaving the live layer's features intact)
         features = features.assign(time=position_df["time"].to_numpy())
 
