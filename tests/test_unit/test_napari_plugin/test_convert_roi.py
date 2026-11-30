@@ -152,11 +152,11 @@ def test_rois_to_napari_shapes_output(
     rois = [request.getfixturevalue(f) for f in roi_fixtures]
     result = rois_to_napari_shapes(rois)
 
-    assert set(result.keys()) == {"data", "shape_type", "properties"}
+    assert set(result.keys()) == {"data", "shape_type", "features"}
     assert result["shape_type"] == expected_shape_types
     assert len(result["data"]) == len(rois)
     assert all(arr.shape[1] == 2 for arr in result["data"])
-    assert result["properties"]["name"] == [roi.name for roi in rois]
+    assert result["features"]["name"] == [roi.name for roi in rois]
 
 
 # ===========================================================================

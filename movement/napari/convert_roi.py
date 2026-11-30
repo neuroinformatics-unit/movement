@@ -105,7 +105,7 @@ def rois_to_napari_shapes(
 
         - ``"data"``: list of (N, 2) arrays in ``(y, x)`` order.
         - ``"shape_type"``: list of ``napari`` shape type strings.
-        - ``"properties"``: dict with a ``"name"`` key containing the
+        - ``"features"``: dict with a ``"name"`` key containing the
           RoI names.
 
     See Also
@@ -146,7 +146,7 @@ def rois_to_napari_shapes(
     return {
         "data": data,
         "shape_type": shape_types,
-        "properties": {"name": names},
+        "features": {"name": names},
     }
 
 
