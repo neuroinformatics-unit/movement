@@ -19,7 +19,7 @@ from movement.napari.edit_timeline_widget import (
 from movement.napari.layer_wiring import removed_points
 from movement.napari.loader_widgets import (
     DATASET_ATTRS_KEY,
-    POINTS_PROPERTIES_KEY,
+    POINTS_FEATURES_KEY,
 )
 
 
@@ -311,12 +311,12 @@ def test_reselecting_the_active_layer_is_a_noop(
     redraw.assert_not_called()
 
 
-def _layer_with_loaded_state(properties, live_rows):
-    """Mock a Points layer whose live rows are a subset of ``properties``."""
+def _layer_with_loaded_state(features, live_rows):
+    """Mock a Points layer whose live rows are a subset of ``features``."""
     return Mock(
-        metadata={POINTS_PROPERTIES_KEY: properties},
+        metadata={POINTS_FEATURES_KEY: features},
         data=np.array([[i, 0.0, 0.0] for i in live_rows]).reshape(-1, 3),
-        features=properties.iloc[live_rows].reset_index(drop=True),
+        features=features.iloc[live_rows].reset_index(drop=True),
     )
 
 
@@ -350,7 +350,7 @@ def test_removed_point_maps_time_to_frame_index(
     removed_before_load = [
         earlier_session and i == removed_idx for i in range(n)
     ]
-    properties = pd.DataFrame(
+    features = pd.DataFrame(
         {
             "time": times,
             "individual": ["id_0"] * n,
@@ -359,7 +359,7 @@ def test_removed_point_maps_time_to_frame_index(
         }
     )
     live_rows = [i for i in range(n) if i != removed_idx]
-    layer = _layer_with_loaded_state(properties, live_rows)
+    layer = _layer_with_loaded_state(features, live_rows)
 
     frames, individuals = removed_points(layer)
 
@@ -379,7 +379,7 @@ def test_removed_points_ignores_points_not_removed(position_is_nan, edited):
     """Dragged points still present, and points missing at load without
     an ``edited`` flag (i.e. never tracked), are not reported as removed.
     """
-    properties = pd.DataFrame(
+    features = pd.DataFrame(
         {
             "time": [0, 1],
             "individual": ["id_0", "id_0"],
@@ -388,7 +388,7 @@ def test_removed_points_ignores_points_not_removed(position_is_nan, edited):
         }
     )
     live_rows = [1] if position_is_nan else [0, 1]
-    layer = _layer_with_loaded_state(properties, live_rows)
+    layer = _layer_with_loaded_state(features, live_rows)
 
     frames, _ = removed_points(layer)
 
@@ -409,7 +409,7 @@ def _saved_removals(layer):
     ds = napari_layers_to_ds(
         points_as_napari=layer.data,
         features=layer.features,
-        properties_with_nans=layer.metadata[POINTS_PROPERTIES_KEY],
+        features_with_nans=layer.metadata[POINTS_FEATURES_KEY],
         attrs=layer.metadata[DATASET_ATTRS_KEY],
     )
     removed = (ds["edited"] & ds["position"].isnull().all("space")).transpose(

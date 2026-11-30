@@ -344,7 +344,7 @@ def test_on_load_clicked_with_valid_file_path(
     """Test clicking 'Load' with a valid file path.
 
     This test checks that the `_on_load_clicked` method causes the following:
-    - creates the `data`, `props`, and `file_name` attributes
+    - creates the `data`, `features`, and `file_name` attributes
     - emits a series of expected log messages
     - adds a Points layer to the viewer (with the expected name)
     - sets the playback fps to the specified value
@@ -373,7 +373,7 @@ def test_on_load_clicked_with_valid_file_path(
 
     # Check the attributes for loading data as layers are set
     assert data_loader_widget.data is not None
-    assert data_loader_widget.properties is not None
+    assert data_loader_widget.features is not None
     assert data_loader_widget.data_not_nan is not None
 
     if is_bbox:

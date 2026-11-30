@@ -29,10 +29,10 @@ from movement.napari.layer_styles import EDITED_POINT_SYMBOL, PointsStyle
 
 # Metadata keys stored on the movement Points layer.
 # - POINTS_LAYER_KEY marks the layer as movement-created.
-# - POINTS_PROPERTIES_KEY holds the full properties df, incl. the NaN rows
+# - POINTS_FEATURES_KEY holds the full features df, incl. the NaN rows
 #   dropped from the live layer, needed to reconstruct the dataset.
 # - POINTS_POSITION_KEY holds the full Tracks array as loaded, incl. the
-#   NaN rows, row-aligned with POINTS_PROPERTIES_KEY. Together they are the
+#   NaN rows, row-aligned with POINTS_FEATURES_KEY. Together they are the
 #   loaded state that edits can be reset to. Poses datasets only.
 # - DATASET_ATTRS_KEY holds the source dataset's attrs (source_software, fps…).
 # - TRACKS_LAYER_KEY holds a reference to the companion Tracks layer.
@@ -46,7 +46,7 @@ from movement.napari.layer_styles import EDITED_POINT_SYMBOL, PointsStyle
 # Tracks are consistent again. Its ``frame`` attribute is the reset frame,
 # or None if all frames were reset.
 POINTS_LAYER_KEY: str = "movement_points_layer"
-POINTS_PROPERTIES_KEY: str = "movement_points_properties"
+POINTS_FEATURES_KEY: str = "movement_points_features"
 POINTS_POSITION_KEY: str = "movement_points_position"
 DATASET_ATTRS_KEY: str = "movement_dataset_attrs"
 TRACKS_LAYER_KEY: str = "movement_tracks_layer"
@@ -78,17 +78,17 @@ def active_movement_points_layer(viewer):
     return None
 
 
-def drop_internal_properties(properties: pd.DataFrame) -> pd.DataFrame:
-    """Drop the internal columns not needed in Points layer properties.
+def drop_internal_features(features: pd.DataFrame) -> pd.DataFrame:
+    """Drop the internal columns not needed in Points layer features.
 
     The ``_factorized`` columns are used for Tracks/Shapes colouring and
     ``position_is_nan`` for reconstructing the dataset on save; neither
     is needed in the Points layer tooltips.
     """
-    return properties.loc[
+    return features.loc[
         :,
-        ~properties.columns.str.endswith("_factorized")
-        & (properties.columns != "position_is_nan"),
+        ~features.columns.str.endswith("_factorized")
+        & (features.columns != "position_is_nan"),
     ]
 
 
@@ -106,7 +106,7 @@ def removed_points(layer: Points) -> tuple[np.ndarray, np.ndarray]:
     ----------
     layer
         A movement Points layer. Its loaded state is read from
-        ``layer.metadata[POINTS_PROPERTIES_KEY]``.
+        ``layer.metadata[POINTS_FEATURES_KEY]``.
 
     Returns
     -------
@@ -117,14 +117,14 @@ def removed_points(layer: Points) -> tuple[np.ndarray, np.ndarray]:
         Both arrays are empty if the layer was not created by ``movement``.
 
     """
-    loaded = layer.metadata.get(POINTS_PROPERTIES_KEY)
+    loaded = layer.metadata.get(POINTS_FEATURES_KEY)
     if loaded is None:
         return np.array([], dtype=int), np.array([], dtype=object)
     cached = _LOADED_POINT_KEYS.get(layer)
     if cached is not None and cached[0] is loaded:
         keys = cached[1]
     else:
-        keys = LoadedPointKeys.from_properties(loaded)
+        keys = LoadedPointKeys.from_features(loaded)
         _LOADED_POINT_KEYS[layer] = (loaded, keys)
     removed = removed_points_mask(
         loaded, layer.data[:, 0], layer.features, keys
@@ -351,12 +351,12 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
     """Restore loaded points for one frame, or all frames if None.
 
     The loaded state is read from ``POINTS_POSITION_KEY`` (positions)
-    and ``POINTS_PROPERTIES_KEY`` (confidence, ``edited`` flags and
+    and ``POINTS_FEATURES_KEY`` (confidence, ``edited`` flags and
     which points were present), so it includes edits saved in the input
     file. Deleted points are restored too.
     """
     loaded_data = points_layer.metadata[POINTS_POSITION_KEY]
-    loaded_props = points_layer.metadata[POINTS_PROPERTIES_KEY]
+    loaded_props = points_layer.metadata[POINTS_FEATURES_KEY]
     tracks = points_layer.metadata[TRACKS_LAYER_KEY]
     # NaN rows are never shown in the layers, so never restore them
     restore = ~loaded_props["position_is_nan"].to_numpy()
@@ -385,7 +385,7 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
         }
 
     properties = merge_properties(
-        points_layer.properties, drop_internal_properties(loaded_props)
+        points_layer.properties, drop_internal_features(loaded_props)
     )
     track_properties = merge_properties(tracks.properties, loaded_props)
     # napari's auto-generated track_id is absent from the loaded props,
