@@ -33,7 +33,7 @@ def test_draw_save_analyse_load(make_napari_viewer_proxy, mocker, tmp_path):
         name="test_regions",
         metadata={REGIONS_LAYER_KEY: True},
     )
-    layer.properties = {"name": ["arena", "boundary"]}
+    layer.features = {"name": ["arena", "boundary"]}
     widget.layer_dropdown.setCurrentText("test_regions")
 
     # 2. Save regions via widget (mock only file dialog)
