@@ -854,7 +854,7 @@ def drawing_regions(out: Path) -> Path:
     layer = gui.layer("regions")
     for corners in open_arms.values():
         layer.add_rectangles(corners)
-    layer.properties = {"name": list(open_arms)}
+    layer.features = {"name": list(open_arms)}
     layer.mode = "add_rectangle"
     layer.selected_data = {0}
     gui.viewer.scene.camera.center = (517, 655)

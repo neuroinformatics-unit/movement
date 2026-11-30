@@ -755,7 +755,7 @@ The three components are:
 - `RegionsTableModel` (subclasses
   [`QAbstractTableModel`](qt6:qabstracttablemodel.html)):
   wraps a `napari` [shapes layer](napari:howtos/layers/shapes.html) and
-  exposes its data to Qt (i.e., region names from `layer.properties["name"]`
+  exposes its data to Qt (i.e., region names from `layer.features["name"]`
   and shape types). It listens to `napari` layer
   [events](napari:guides/events_reference.html) and emits Qt signals
   when the data changes.
