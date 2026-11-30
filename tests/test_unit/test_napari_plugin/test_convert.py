@@ -750,7 +750,7 @@ def test_removed_point_marked_edited(
 
     Mirrors :func:`test_edited_pose_napari_layers`, but the point is
     deleted rather than dragged. Unlike a drag, there is no live row
-    left in the Points layer to carry an ``edited`` property once the
+    left in the Points layer to carry an ``edited`` feature once the
     point is removed, so :func:`napari_layers_to_ds` must recover the
     flag from the point's confidence value instead: it was real before
     removal, and is missing (reconstructed as NaN) afterwards.

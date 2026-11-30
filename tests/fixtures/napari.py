@@ -229,12 +229,12 @@ def move_point():
     """
 
     def _move_point(loader, frame, keypoint, individual, new_y, new_x):
-        live_props = loader.points_layer.properties
+        live_features = loader.points_layer.features
         edit_idx = int(
             np.flatnonzero(
-                (live_props["time"] == frame)
-                & (live_props["keypoint"] == keypoint)
-                & (live_props["individual"] == individual)
+                (live_features["time"] == frame)
+                & (live_features["keypoint"] == keypoint)
+                & (live_features["individual"] == individual)
             )[0]
         )
         loader.points_layer.data[edit_idx, 1] = new_y
@@ -261,12 +261,12 @@ def remove_point():
     """
 
     def _remove_point(loader, frame, keypoint, individual):
-        live_props = loader.points_layer.properties
+        live_features = loader.points_layer.features
         edit_idx = int(
             np.flatnonzero(
-                (live_props["time"] == frame)
-                & (live_props["keypoint"] == keypoint)
-                & (live_props["individual"] == individual)
+                (live_features["time"] == frame)
+                & (live_features["keypoint"] == keypoint)
+                & (live_features["individual"] == individual)
             )[0]
         )
         loader.points_layer.remove([edit_idx])
@@ -366,7 +366,7 @@ def add_movement_points():
     """Return a factory that adds a movement Points layer to a viewer.
 
     The layer has one point per entry in ``individuals`` (all at the
-    origin), with the ``edited`` and ``individual`` properties and the
+    origin), with the ``edited`` and ``individual`` features and the
     metadata flag that mark it as a movement-loaded layer. Any extra
     keyword arguments are forwarded to ``viewer.add_points``.
     """
@@ -375,7 +375,7 @@ def add_movement_points():
         n = len(individuals)
         return viewer.add_points(
             np.zeros((n, 2)),
-            properties={
+            features={
                 "edited": np.array([False] * n if edited is None else edited),
                 "individual": np.array(list(individuals)),
             },

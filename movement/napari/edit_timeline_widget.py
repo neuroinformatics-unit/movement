@@ -320,7 +320,7 @@ class EditTimelineWidget(QWidget):
         """Redraw after points on the active layer are moved or removed.
 
         ``on_points_data_changed`` (layer_wiring.py) is also connected to
-        this event and sets the ``edited`` property that ``_redraw_bars``
+        this event and sets the ``edited`` feature that ``_redraw_bars``
         reads, but the two callbacks' relative order isn't guaranteed.
         Deferring the redraw to the next Qt event-loop tick ensures it
         runs after every callback for this event has finished.
@@ -358,7 +358,7 @@ class EditTimelineWidget(QWidget):
             self._on_step_changed()
             return
 
-        individuals = self.active_layer.properties["individual"]
+        individuals = self.active_layer.features["individual"].to_numpy()
         removed_frames, removed_individuals = removed_points(self.active_layer)
         # Union with removed individuals so a lane survives even if an
         # individual's last remaining point has just been removed.
@@ -394,9 +394,10 @@ class EditTimelineWidget(QWidget):
 
         # Combine moved (still-live) and removed points into one list of
         # (frame, individual) pairs to draw as bars.
-        edited = self.active_layer.properties.get("edited")
+        features = self.active_layer.features
         moved_points = []
-        if edited is not None and edited.any():
+        if "edited" in features and features["edited"].any():
+            edited = features["edited"].to_numpy(dtype=bool)
             frames = self.active_layer.data[:, 0]
             moved_points = [
                 (frames[idx], individuals[idx])
@@ -448,7 +449,7 @@ class EditTimelineWidget(QWidget):
         if not self._show_individuals or self.active_layer is None:
             return lambda individual: self._edit_bar_color
 
-        individuals = self.active_layer.properties.get("individual")
+        individuals = self.active_layer.features.get("individual")
         if individuals is None:
             return lambda individual: self._edit_bar_color
 

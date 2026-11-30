@@ -4,7 +4,7 @@ Put a callback here if it should be active as long as the viewer
 or a layer exists (rather than sharing lifetime with a widget that
 can be closed).
 
-- Typical candidates are callbacks that mutate layer state (data, properties,
+- Typical candidates are callbacks that mutate layer state (data, features,
   symbols, ``editable``): that state is part of the user's work and may be
   saved to a file later, so it must survive the widget being closed.
 - A callback that only refreshes a widget's own UI (a dropdown, a table, a
@@ -229,11 +229,11 @@ def update_points_layers_editable(viewer, event=None):
 # ---- Callbacks with layer lifetime --------------------
 def set_point_symbol_by_edited(layer: Points) -> None:
     """Show points flagged as edited with a distinct marker symbol."""
-    edited = layer.properties.get("edited")
+    edited = layer.features.get("edited")
     if edited is None or not edited.any():
         return
     symbols = np.asarray(layer.symbol).copy()
-    symbols[edited] = EDITED_POINT_SYMBOL
+    symbols[edited.to_numpy(dtype=bool)] = EDITED_POINT_SYMBOL
     layer.symbol = symbols
 
 
@@ -258,15 +258,13 @@ def on_points_data_changed(event):
 
     if event.action == ActionType.CHANGED:
         moved_indices = list(event.data_indices)
-        props = layer.properties
-        props["confidence"] = props["confidence"].copy()
-        props["confidence"][moved_indices] = float("nan")
-        if "edited" in props:
-            props["edited"] = props["edited"].copy()
-        else:
-            props["edited"] = np.full(len(props["confidence"]), False)
-        props["edited"][moved_indices] = True
-        layer.properties = props
+        features = layer.features.copy()
+        if "edited" not in features:
+            features["edited"] = False
+        moved_rows = features.index[moved_indices]
+        features.loc[moved_rows, "confidence"] = np.nan
+        features.loc[moved_rows, "edited"] = True
+        layer.features = features
         set_point_symbol_by_edited(layer)
         sync_tracks_layer(layer, moved_indices)
 
@@ -291,7 +289,7 @@ def sync_tracks_layer(points_layer, moved_indices):
     tracks_data = tracks_layer.data
     tracks_data[moved_indices, 1:] = points_layer.data[moved_indices]
 
-    set_tracks_layer_data(tracks_layer, tracks_data, tracks_layer.properties)
+    set_tracks_layer_data(tracks_layer, tracks_data, tracks_layer.features)
 
 
 def remove_from_tracks_layer(points_layer, removed_indices):
@@ -309,21 +307,20 @@ def remove_from_tracks_layer(points_layer, removed_indices):
     tracks_layer = points_layer.metadata[TRACKS_LAYER_KEY]
 
     tracks_data = np.delete(tracks_layer.data, removed_indices, axis=0)
-    tracks_properties = {
-        key: np.delete(np.asarray(values), removed_indices, axis=0)
-        for key, values in tracks_layer.properties.items()
-    }
+    tracks_features = tracks_layer.features.drop(
+        index=tracks_layer.features.index[removed_indices]
+    )
 
-    set_tracks_layer_data(tracks_layer, tracks_data, tracks_properties)
+    set_tracks_layer_data(tracks_layer, tracks_data, tracks_features)
 
 
-def set_tracks_layer_data(tracks_layer, data, properties):
-    """Set a Tracks layer's data and properties, preserving color_by.
+def set_tracks_layer_data(tracks_layer, data, features):
+    """Set a Tracks layer's data and features, preserving color_by.
 
     Setting ``.data`` on a napari Tracks layer resets its internal
     features to empty, which transiently invalidates ``color_by``
     (napari warns and falls back to "track_id") even though we
-    restore the same properties and colour-by property right
+    restore the same features and ``color_by`` right
     after. Suppress that spurious warning around the sequence.
     """
     color_by = tracks_layer.color_by
@@ -334,7 +331,7 @@ def set_tracks_layer_data(tracks_layer, data, properties):
             category=UserWarning,
         )
         tracks_layer.data = data
-        tracks_layer.properties = properties
+        tracks_layer.features = features
         tracks_layer.color_by = color_by
 
 
@@ -356,10 +353,10 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
     file. Deleted points are restored too.
     """
     loaded_data = points_layer.metadata[POINTS_POSITION_KEY]
-    loaded_props = points_layer.metadata[POINTS_FEATURES_KEY]
+    loaded_features = points_layer.metadata[POINTS_FEATURES_KEY]
     tracks = points_layer.metadata[TRACKS_LAYER_KEY]
     # NaN rows are never shown in the layers, so never restore them
-    restore = ~loaded_props["position_is_nan"].to_numpy()
+    restore = ~loaded_features["position_is_nan"].to_numpy()
     keep = np.zeros(len(tracks.data), dtype=bool)
     if frame is not None:
         restore &= loaded_data[:, 1] == frame
@@ -368,34 +365,33 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
     order = np.lexsort((data[:, 1], data[:, 0]))
     data = data[order]
 
-    def merge_properties(current, loaded: pd.DataFrame):
-        keys = current.keys() | set(loaded.columns)
-        return {
-            key: np.concatenate(
-                [
-                    np.asarray(current[key])[keep]
-                    if key in current
-                    else np.zeros(keep.sum(), bool),
-                    loaded[key].to_numpy()[restore]
-                    if key in loaded
-                    else np.zeros(restore.sum(), bool),
-                ]
-            )[order]
-            for key in keys
-        }
+    def merge_features(
+        current: pd.DataFrame, loaded: pd.DataFrame
+    ) -> pd.DataFrame:
+        # Add columns missing on either side as False,
+        # so pd.concat doesn't fill them with NaN
+        columns = current.columns.union(loaded.columns, sort=False)
+        merged = pd.concat(
+            [
+                current[keep].reindex(columns=columns, fill_value=False),
+                loaded[restore].reindex(columns=columns, fill_value=False),
+            ],
+            ignore_index=True,
+        )
+        return merged.iloc[order]
 
-    properties = merge_properties(
-        points_layer.properties, drop_internal_features(loaded_props)
+    features = merge_features(
+        points_layer.features, drop_internal_features(loaded_features)
     )
-    track_properties = merge_properties(tracks.properties, loaded_props)
-    # napari's auto-generated track_id is absent from the loaded props,
+    track_features = merge_features(tracks.features, loaded_features)
+    # napari's auto-generated track_id is absent from the loaded features,
     # so rebuild it from the merged data instead of zero-filling it
-    track_properties["track_id"] = data[:, 0].astype(int)
+    track_features["track_id"] = data[:, 0].astype(int)
     # Kept points keep their current symbol; restored points are derived
     # from their loaded edited flag, as on load
     loaded_edited = (
-        loaded_props["edited"].to_numpy()[restore]
-        if "edited" in loaded_props
+        loaded_features["edited"].to_numpy()[restore]
+        if "edited" in loaded_features
         else np.zeros(restore.sum(), bool)
     )
     symbols = np.concatenate(
@@ -409,8 +405,8 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
     # consistent again.
     with points_layer.events.data.blocker():
         points_layer.data = data[:, 1:].copy()
-        points_layer.properties = properties
+        points_layer.features = features
         points_layer.symbol = symbols
         points_layer.selected_data = set()
-        set_tracks_layer_data(tracks, data, track_properties)
+        set_tracks_layer_data(tracks, data, track_features)
     points_layer.events.edits_reset(frame=frame)
