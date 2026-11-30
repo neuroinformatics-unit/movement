@@ -77,7 +77,7 @@ def test_point_edit_syncs_tracks_layer_after_widget_closed(
     simulate_point_drag(points_layer, edit_idx, edit_array)
 
     # Check the edited boolean for the dragged point
-    assert points_layer.properties["edited"][edit_idx]
+    assert points_layer.features["edited"][edit_idx]
 
     # Check the tracks layer holds the edited coordinates
     np.testing.assert_array_equal(tracks_layer.data[edit_idx, 2:], edit_array)
@@ -202,7 +202,7 @@ def test_layer_wiring_survives_closing_metawidget(
     edit_array = [100, 200]
     simulate_point_drag(points_layer, edit_idx, edit_array)
 
-    assert points_layer.properties["edited"][edit_idx]
+    assert points_layer.features["edited"][edit_idx]
     np.testing.assert_array_equal(tracks_layer.data[edit_idx, 2:], edit_array)
 
 

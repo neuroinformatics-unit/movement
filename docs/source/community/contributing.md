@@ -717,7 +717,7 @@ only guaranteed to run while that widget is alive
 Use this rule of thumb:
 
 - If the callback **mutates layer or viewer state** (layer data,
-  properties, symbols, `editable`, the frame slider range), put it in
+  features, symbols, `editable`, the frame slider range), put it in
   `layer_wiring`. That state is part of the user's work and may be saved
   to a file later, so it must outlive the widget.
 - If the callback **only refreshes a widget's own UI** (a dropdown, a

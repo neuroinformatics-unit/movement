@@ -920,13 +920,13 @@ def test_add_points_and_tracks_layer_style(
 
     # Check that _factorized columns are excluded from Points layer properties
     # (these are internal and should not appear in tooltips)
-    points_props_cols = list(points_layer.properties.keys())
-    assert not any(col.endswith("_factorized") for col in points_props_cols)
+    points_feature_cols = list(points_layer.features.keys())
+    assert not any(col.endswith("_factorized") for col in points_feature_cols)
 
     # Check that _factorized column is present in Tracks layer properties
     # (needed for coloring)
-    tracks_props_cols = list(tracks_layer.properties.keys())
-    assert any(col.endswith("_factorized") for col in tracks_props_cols)
+    tracks_feature_cols = list(tracks_layer.features.keys())
+    assert any(col.endswith("_factorized") for col in tracks_feature_cols)
 
     # Check the text follows the expected property
     assert points_layer.text.string.feature == expected_text_property
@@ -939,7 +939,7 @@ def test_add_points_and_tracks_layer_style(
     points_layer_colormap_sorted = np.unique(points_layer.face_color, axis=0)
     assert (
         points_layer_colormap_sorted.shape[0]
-        == np.unique(points_layer.properties[expected_color_property]).shape[0]
+        == np.unique(points_layer.features[expected_color_property]).shape[0]
     )
     if source_software == "VIA-tracks":
         bboxes_layer_colormap_sorted = np.unique(
@@ -947,7 +947,7 @@ def test_add_points_and_tracks_layer_style(
         )
         n_colors_in_colormap = bboxes_layer_colormap_sorted.shape[0]
         n_values_in_properties = np.unique(
-            bboxes_layer.properties[expected_color_property + "_factorized"]
+            bboxes_layer.features[expected_color_property + "_factorized"]
         ).shape[0]
         assert n_colors_in_colormap == n_values_in_properties
 
@@ -1063,7 +1063,7 @@ def test_on_points_data_changed_ignores_tracks_layer(
     tracks_layer = next(
         layer for layer in loader.viewer.layers if isinstance(layer, Tracks)
     )
-    original_tracks_confidence = tracks_layer.properties["confidence"].copy()
+    original_tracks_confidence = tracks_layer.features["confidence"].copy()
 
     # Mock a change in the tracks layer;
     # assumes index 0's confidence is non-NaN in the fixture;
@@ -1078,7 +1078,7 @@ def test_on_points_data_changed_ignores_tracks_layer(
 
     # Check tracks layer properties are unchanged
     np.testing.assert_array_equal(
-        tracks_layer.properties["confidence"],
+        tracks_layer.features["confidence"],
         original_tracks_confidence,
     )
 
@@ -1146,7 +1146,7 @@ def test_on_points_data_changed_syncs_tracks_layer(
     )
 
     # `edited` flags exactly the dragged row; use it to partition rows
-    edited = loader.points_layer.properties["edited"]
+    edited = loader.points_layer.features["edited"]
     moved_index = int(np.flatnonzero(edited)[0])
     new_position = loader.points_layer.data[moved_index]
 
@@ -1176,7 +1176,7 @@ def test_on_points_data_changed_preserves_tracks_color_by(
     loader = loaded_data_loader(filepath, ds)
 
     color_by = loader.tracks_layer.color_by
-    original_factorized = loader.tracks_layer.properties[color_by].copy()
+    original_factorized = loader.tracks_layer.features[color_by].copy()
 
     move_point(
         loader,
@@ -1189,7 +1189,7 @@ def test_on_points_data_changed_preserves_tracks_color_by(
 
     assert loader.tracks_layer.color_by == color_by
     np.testing.assert_array_equal(
-        loader.tracks_layer.properties[color_by], original_factorized
+        loader.tracks_layer.features[color_by], original_factorized
     )
 
 
@@ -1268,12 +1268,12 @@ def test_on_points_data_changed_consecutive_edits(
     assert len(loader.points_layer.data) == n_expected
     assert len(loader.tracks_layer.data) == n_expected
 
-    live_props = loader.points_layer.properties
+    live_features = loader.points_layer.features
     idx = int(
         np.flatnonzero(
-            (live_props["time"] == last_moved["frame"])
-            & (live_props["keypoint"] == last_moved["keypoint"])
-            & (live_props["individual"] == last_moved["individual"])
+            (live_features["time"] == last_moved["frame"])
+            & (live_features["keypoint"] == last_moved["keypoint"])
+            & (live_features["individual"] == last_moved["individual"])
         )[0]
     )
     np.testing.assert_array_equal(
@@ -1320,10 +1320,10 @@ def test_on_points_data_changed_second_drag_extends_edited(
 ):
     """Test that a second, multi-point drag extends the ``edited`` property.
 
-    The first drag creates ``edited`` (the ``else`` branch). The second
-    drag moves two points at once, as napari does for a multi-point
-    selection, hitting the ``if "edited" in props`` branch and covering
-    multi-point drags in the same test. Also checks that dragged points'
+    The first drag creates the ``edited`` column. The second drag moves
+    two points at once, as napari does for a multi-point selection,
+    updating the existing ``edited`` column and covering multi-point
+    drags in the same test. Also checks that dragged points'
     marker symbol is changed to "ring", while untouched points keep the
     default "disc" symbol.
     """
@@ -1337,17 +1337,17 @@ def test_on_points_data_changed_second_drag_extends_edited(
         mock_event.data_indices = indices
         on_points_data_changed(mock_event)
 
-    # First drag: creates `edited` (the `else` branch), one point moved
+    # First drag: creates `edited`, one point moved
     drag((0,))
-    assert loader.points_layer.properties["edited"][0]
+    assert loader.points_layer.features["edited"][0]
     assert loader.points_layer.symbol[0] == "ring"
 
-    # Second drag: extends `edited` (the `if "edited" in props` branch),
-    # moving two points (1, 2) at once in a single event
+    # Second drag: updates the existing `edited`, moving two points
+    # (1, 2) at once in a single event
     drag((1, 2))
 
-    edited = loader.points_layer.properties["edited"]
-    confidence = loader.points_layer.properties["confidence"]
+    edited = loader.points_layer.features["edited"]
+    confidence = loader.points_layer.features["confidence"]
     symbol = loader.points_layer.symbol
     assert edited[[0, 1, 2]].all()  # all dragged points flagged
     assert not edited[3:].any()  # untouched points stay False
@@ -1379,7 +1379,7 @@ def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
     loader.source_software_combo.setCurrentText("movement")
     loader._on_load_clicked()
 
-    edited = loader.points_layer.properties["edited"]
+    edited = loader.points_layer.features["edited"]
     symbol = loader.points_layer.symbol
     assert (symbol[edited] == "ring").all()
     assert (symbol[~edited] == "disc").all()

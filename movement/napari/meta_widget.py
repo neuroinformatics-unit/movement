@@ -103,7 +103,7 @@ class MovementMetaWidget(CollapsibleWidgetContainer):
 
         Expanding creates the timeline widget on first edit. We defer this
         until the event loop is next free (via ``QTimer.singleShot``). This
-        allows the layer's ``edited`` property to be fully set before
+        allows the layer's ``edited`` feature to be fully set before
         the timeline widget reads it, and thus ensures the first edit
         is not missed.
         """
@@ -172,7 +172,7 @@ class MovementMetaWidget(CollapsibleWidgetContainer):
         layer = active_movement_points_layer(self._viewer)
         if layer is None:
             return
-        individuals = layer.properties.get("individual")
+        individuals = layer.features.get("individual")
         multiple = individuals is not None and len(set(individuals)) > 1
         checkbox = self.edit_controls.show_individuals_checkbox
         checkbox.setEnabled(multiple)

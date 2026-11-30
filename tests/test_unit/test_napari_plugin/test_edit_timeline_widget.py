@@ -469,7 +469,7 @@ def test_editing_a_point_defers_a_redraw(
     """A drag or removal on the active layer redraws once Qt catches up.
 
     The redraw is deferred via ``QTimer.singleShot`` so that
-    ``DataLoader``'s own handler (which sets the ``edited`` property
+    ``DataLoader``'s own handler (which sets the ``edited`` feature
     this widget reads) runs first; run the callback synchronously here
     so the test does not need to pump the Qt event loop.
     """
@@ -546,7 +546,7 @@ def test_lanes_collapse_by_frame_or_split_by_individual(
         loader_with_two_edited_individuals.viewer
     )
     n_individuals = len(
-        set(edit_timeline_widget.active_layer.properties["individual"])
+        set(edit_timeline_widget.active_layer.features["individual"])
     )
 
     # Edits are on frames {2, 5}; frame 2 is shared by both individuals.
@@ -591,7 +591,7 @@ def test_bar_colours_follow_display_mode_not_edited_data(
     # Bars must come back as these exact colours
     known = {"id_0": (1.0, 0.0, 0.0, 1.0), "id_1": (0.0, 0.0, 1.0, 1.0)}
     layer.face_color = np.array(
-        [known[ind] for ind in layer.properties["individual"]]
+        [known[ind] for ind in layer.features["individual"]]
     )
     edit_timeline_widget._redraw_bars()
 
@@ -611,7 +611,7 @@ def test_bar_color_lookup_falls_back_without_individual_property(
     """Falls back to the shared edit colour if there's no individual data."""
     edit_timeline_widget = EditTimelineWidget(loader_with_edited_point.viewer)
     edit_timeline_widget._show_individuals = True
-    edit_timeline_widget.active_layer = Mock(properties={})
+    edit_timeline_widget.active_layer = Mock(features=pd.DataFrame())
 
     color_of = edit_timeline_widget._bar_color_lookup()
 
