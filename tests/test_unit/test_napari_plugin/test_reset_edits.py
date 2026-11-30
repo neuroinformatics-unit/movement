@@ -26,29 +26,29 @@ def loaded_poses_layers():
     data = np.array(
         [[0, 0, 1, 2], [0, 1, 3, 4], [1, 0, 5, 6], [1, 1, 7, 8]], dtype=float
     )
-    props = {
+    features = {
         "confidence": np.array([0.1, 0.2, 0.3, 0.4]),
         "individual": np.array(["a", "a", "b", "b"]),
         "time": data[:, 1].copy(),
         "edited": np.array([True, False, False, False]),
     }
-    loaded_props = pd.DataFrame(props).assign(position_is_nan=False)
+    loaded_features = pd.DataFrame(features).assign(position_is_nan=False)
     points = Points(
         data[:, 1:].copy(),
-        properties=props,
+        features=features,
         metadata={
             wiring.POINTS_LAYER_KEY: True,
-            wiring.POINTS_FEATURES_KEY: loaded_props,
+            wiring.POINTS_FEATURES_KEY: loaded_features,
             wiring.POINTS_POSITION_KEY: data.copy(),
         },
     )
     wiring.add_edits_reset_event(points)
     viewer.add_layer(points)
-    tracks = viewer.add_tracks(data.copy(), properties=props)
+    tracks = viewer.add_tracks(data.copy(), features=features)
     points.metadata[wiring.TRACKS_LAYER_KEY] = tracks
     wiring.set_point_symbol_by_edited(points)
     points.events.data.connect(wiring.on_points_data_changed)
-    return points, tracks, data, props, viewer
+    return points, tracks, data, features, viewer
 
 
 @pytest.mark.parametrize(
@@ -78,19 +78,19 @@ def test_reset_restores_deleted_points_and_keeps_other_edits(
     loaded_poses_layers, frame, expected_tracks, expected_edited
 ):
     """Restore the selected frame without undoing another frame's edits."""
-    points, tracks, original, props, viewer = loaded_poses_layers
+    points, tracks, original, features, viewer = loaded_poses_layers
     points.data[1, 1:] = [100, 200]
     points.events.data(action="changed", data_indices=(1,))
     points.remove([0, 2])
     wiring.reset_edits(points, frame=frame)
     np.testing.assert_array_equal(tracks.data, expected_tracks)
     np.testing.assert_array_equal(
-        tracks.properties["track_id"], np.asarray(expected_tracks)[:, 0]
+        tracks.features["track_id"], np.asarray(expected_tracks)[:, 0]
     )
     np.testing.assert_array_equal(
         points.data, np.asarray(expected_tracks)[:, 1:]
     )
-    np.testing.assert_array_equal(points.properties["edited"], expected_edited)
+    np.testing.assert_array_equal(points.features["edited"], expected_edited)
     expected = points.data.copy()
     wiring.reset_edits(points, frame=frame)
     np.testing.assert_array_equal(points.data, expected)
@@ -99,10 +99,13 @@ def test_reset_restores_deleted_points_and_keeps_other_edits(
 @pytest.mark.parametrize("frame", [None, 2])
 def test_reset_skips_missing_loaded_positions(loaded_poses_layers, frame):
     """An originally missing point must stay absent after reset."""
-    points, tracks, original, props, viewer = loaded_poses_layers
-    loaded_props = points.metadata[wiring.POINTS_FEATURES_KEY]
+    points, tracks, original, features, viewer = loaded_poses_layers
+    loaded_features = points.metadata[wiring.POINTS_FEATURES_KEY]
     points.metadata[wiring.POINTS_FEATURES_KEY] = pd.concat(
-        [loaded_props, loaded_props.iloc[[-1]].assign(position_is_nan=True)],
+        [
+            loaded_features,
+            loaded_features.iloc[[-1]].assign(position_is_nan=True),
+        ],
         ignore_index=True,
     )
     loaded_positions = np.vstack([original, [1, 2, np.nan, np.nan]])
@@ -112,7 +115,7 @@ def test_reset_skips_missing_loaded_positions(loaded_poses_layers, frame):
     np.testing.assert_array_equal(
         points.metadata[wiring.POINTS_POSITION_KEY], loaded_positions
     )
-    assert "position_is_nan" not in points.properties
+    assert "position_is_nan" not in points.features
 
 
 @pytest.mark.parametrize("frame", [None, 1])
@@ -130,21 +133,21 @@ def test_reset_emits_edits_reset_event(loaded_poses_layers, frame):
     assert reset_events == [(points, frame)]
 
 
-def test_reset_all_restores_loaded_properties_and_symbols(loaded_poses_layers):
+def test_reset_all_restores_loaded_features_and_symbols(loaded_poses_layers):
     """Keep edits that were already in the loaded file, including styling."""
-    points, tracks, original, props, viewer = loaded_poses_layers
+    points, tracks, original, features, viewer = loaded_poses_layers
     symbols = points.symbol.copy()
     points.remove([0, 1, 2])
     wiring.reset_edits(points)
     np.testing.assert_array_equal(tracks.data, original)
-    for key, values in props.items():
-        np.testing.assert_array_equal(points.properties[key], values)
+    for key, values in features.items():
+        np.testing.assert_array_equal(points.features[key], values)
     np.testing.assert_array_equal(points.symbol, symbols)
 
 
 def test_reset_controls_and_timeline(loaded_poses_layers, qtbot, monkeypatch):
     """Buttons restore points and refresh timeline flags without OpenGL."""
-    points, tracks, original, props, viewer = loaded_poses_layers
+    points, tracks, original, features, viewer = loaded_poses_layers
     monkeypatch.setattr(
         EditControlsWidget, "_confirm_reset_all", lambda self: True
     )
@@ -176,12 +179,12 @@ def test_reset_controls_and_timeline(loaded_poses_layers, qtbot, monkeypatch):
 
 def test_reset_inactive_pose_keeps_active_timeline(loaded_poses_layers, qtbot):
     """Resetting another pose layer does not change the displayed timeline."""
-    points, _, original, props, viewer = loaded_poses_layers
+    points, _, original, features, viewer = loaded_poses_layers
     timeline = EditTimelineWidget(viewer)
     qtbot.addWidget(timeline)
     other = Points(
         original[:, 1:].copy(),
-        properties={key: values.copy() for key, values in props.items()},
+        features={key: values.copy() for key, values in features.items()},
         metadata={
             wiring.POINTS_LAYER_KEY: True,
             wiring.POINTS_FEATURES_KEY: points.metadata[
@@ -228,7 +231,7 @@ def test_reset_all_requires_confirmation(
     loaded_poses_layers, qtbot, button_text, reset_expected
 ):
     """Only explicit confirmation restores points; cancel keeps edits."""
-    points, tracks, original, props, viewer = loaded_poses_layers
+    points, tracks, original, features, viewer = loaded_poses_layers
     controls = EditControlsWidget(napari_viewer=viewer)
     qtbot.addWidget(controls)
     points.remove([0])

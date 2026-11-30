@@ -1142,7 +1142,7 @@ def point_rows(points, frame: int, individual: str | None = None):
     """Return the points layer rows in ``frame`` (of one individual)."""
     rows = points.data[:, 0] == frame
     if individual is not None:
-        rows &= points.properties["individual"] == individual
+        rows &= points.features["individual"].to_numpy() == individual
     return np.flatnonzero(rows)
 
 
