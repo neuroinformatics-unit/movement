@@ -16,8 +16,8 @@ from movement.napari.layer_styles import (
 
 
 @pytest.fixture
-def sample_properties():
-    """Fixture that provides a sample "properties" DataFrame."""
+def sample_features():
+    """Fixture that provides a sample "features" DataFrame."""
     data = {"category": ["A", "B", "A", "C", "B"], "value": [1, 2, 3, 4, 5]}
     return pd.DataFrame(data)
 
@@ -128,7 +128,7 @@ def test_layer_style_as_kwargs(sample_layer_style, default_style_attributes):
 
 
 @pytest.mark.parametrize(
-    "property, expected_n_colors",
+    "feature, expected_n_colors",
     [
         ("category", 3),
         ("value", 5),
@@ -143,9 +143,9 @@ def test_layer_style_as_kwargs(sample_layer_style, default_style_attributes):
 )
 def test_points_style_set_color_by(
     sample_layer_style,
-    sample_properties,
+    sample_features,
     points_style_text_dict,
-    property,
+    feature,
     expected_n_colors,
 ):
     """Test that set_color_by updates the color and color cycle of
@@ -158,20 +158,20 @@ def test_points_style_set_color_by(
     if points_style_text_dict == "with_color_key":
         points_style.text = {"color": {"fallback": "white"}}
 
-    # Color markers and text by the property "prop"
+    # Color markers and text by the given feature
     points_style.set_color_by(
-        property=property,
-        properties_df=sample_properties,
+        feature=feature,
+        features_df=sample_features,
     )
 
-    # Check that the markers and the text color follow "prop"
-    assert points_style.face_color == property
+    # Check that the markers and the text color follow the feature
+    assert points_style.face_color == feature
     assert "color" in points_style.text
-    assert points_style.text["color"]["feature"] == property
+    assert points_style.text["color"]["feature"] == feature
 
     # Check the color cycle
     color_cycle = _sample_colormap(
-        len(sample_properties[property].unique()),
+        len(sample_features[feature].unique()),
         cmap_name=DEFAULT_COLORMAP,
     )
     assert points_style.face_color_cycle == color_cycle
@@ -189,7 +189,7 @@ def test_points_style_set_color_by(
 
 
 @pytest.mark.parametrize(
-    "property",
+    "feature",
     [
         "category",
         "value",
@@ -203,9 +203,9 @@ def test_points_style_set_color_by(
     ],
 )
 def test_layer_style_set_text_by(
-    property, layer_type, sample_layer_style, default_style_attributes
+    feature, layer_type, sample_layer_style, default_style_attributes
 ):
-    """Test that set_text_by updates the text property of the points layer."""
+    """Test that set_text_by sets the feature displayed as text."""
     # Create a points style object with predefined properties
     layer_style = sample_layer_style(layer_type)
 
@@ -215,14 +215,14 @@ def test_layer_style_set_text_by(
     # Check there is no text set
     assert (
         "string" not in layer_style.text
-        or layer_style.text["string"] != property
+        or layer_style.text["string"] != feature
     )
 
-    # Set text by the input property
-    layer_style.set_text_by(property=property)
+    # Set text by the input feature
+    layer_style.set_text_by(feature=feature)
 
     # Check that the text properties are as expected
-    assert layer_style.text["string"] == property
+    assert layer_style.text["string"] == feature
     assert all(
         layer_style.text[attr] == default_layer_style["text"][attr]
         for attr in default_layer_style["text"]
@@ -232,10 +232,10 @@ def test_layer_style_set_text_by(
 @pytest.mark.parametrize(
     "set_color_by_kwargs",
     [
-        {"property": "category", "cmap": None},
-        {"property": "category", "cmap": "viridis"},
-        {"property": "value", "cmap": None},
-        {"property": "value", "cmap": "viridis"},
+        {"feature": "category", "cmap": None},
+        {"feature": "category", "cmap": "viridis"},
+        {"feature": "value", "cmap": None},
+        {"feature": "value", "cmap": "viridis"},
     ],
 )
 def test_tracks_style_color_by(
@@ -252,11 +252,11 @@ def test_tracks_style_color_by(
     assert tracks_style.colormap == default_tracks_style["colormap"]
     assert tracks_style.color_by == default_tracks_style["color_by"]
 
-    # Set color by the property
+    # Set color by the feature
     tracks_style.set_color_by(**set_color_by_kwargs)
 
     # Check that the color_by property is set correctly
-    assert tracks_style.color_by == set_color_by_kwargs["property"]
+    assert tracks_style.color_by == set_color_by_kwargs["feature"]
 
     # Check that the colormap is set correctly
     if set_color_by_kwargs["cmap"] is None:
@@ -266,17 +266,17 @@ def test_tracks_style_color_by(
 
 
 @pytest.mark.parametrize(
-    "color_property, n_unique_values",
+    "color_feature, n_unique_values",
     [
-        ("property_1", 1),
-        ("property_2", 2),
+        ("feature_1", 1),
+        ("feature_2", 2),
     ],
 )
 def test_boxes_style_set_color_by(
-    color_property,
+    color_feature,
     n_unique_values,
     sample_layer_style,
-    sample_properties_with_factorized,
+    sample_features_with_factorized,
 ):
     """Test that set_color_by updates the color and color cycle of
     the bounding boxes and the text.
@@ -284,21 +284,21 @@ def test_boxes_style_set_color_by(
     # Create a shapes style object with predefined properties
     boxes_style = sample_layer_style(BoxesStyle)
 
-    # Create a properties dataframe with the input property and a factorized
-    # version of the same property
-    properties_df = sample_properties_with_factorized(
-        color_property, n_unique_values
+    # Create a features dataframe with the input feature and a factorized
+    # version of the same feature
+    features_df = sample_features_with_factorized(
+        color_feature, n_unique_values
     )
 
-    # Set text and edge color to follow the input property
+    # Set text and edge color to follow the input feature
     boxes_style.set_color_by(
-        property=color_property,
-        properties_df=properties_df,
+        feature=color_feature,
+        features_df=features_df,
     )
 
-    # Generate the color cycle for the factorized property
-    color_property_factorized = color_property + "_factorized"
-    n_colors = len(properties_df[color_property_factorized].unique())
+    # Generate the color cycle for the factorized feature
+    color_feature_factorized = color_feature + "_factorized"
+    n_colors = len(features_df[color_feature_factorized].unique())
     color_cycle = _sample_colormap(n_colors, cmap_name=DEFAULT_COLORMAP)
 
     # Check that the bboxes edges and text colormaps match the computed
@@ -307,7 +307,7 @@ def test_boxes_style_set_color_by(
     assert boxes_style.text["color"]["colormap"] == color_cycle
 
     # Check that the number of colors matches the number of unique values
-    # in the input property
+    # in the input feature
     assert len(boxes_style.edge_color_cycle) == n_unique_values
     assert len(boxes_style.text["color"]["colormap"]) == n_unique_values
 
