@@ -8,12 +8,13 @@ import pytest
 import xarray as xr
 
 from movement.transforms import (
-    EgocentricAligner2d,
-    EgocentricAligner3d,
     _rotation_matrix_2d_from_angle,
+    apply_rigid_transform,
+    compute_egocentric_transform,
     compute_homography_transform,
     poses_to_bboxes,
     scale,
+    to_egocentric_2d,
 )
 
 SPATIAL_COORDS_2D = {"space": ["x", "y"]}
@@ -734,267 +735,542 @@ def test_ego_centric_angles_to_rotation_matrix(
     )
 
 
-@pytest.mark.parametrize(
-    "keypoint_to_center",
-    ["centroid", "left", None],
-)
-def test_ego_centric_aligner_2d_centering(
-    valid_poses_dataset, keypoint_to_center
-):
-    """Test that the ego-centric aligner correctly centers and rotates."""
-    ego_aligner = EgocentricAligner2d(
-        keypoint_to_center=keypoint_to_center,
-        keypoint_to_align="right",
-        align_to_vector=(1, 0),
+def _pad_to_3d(position: xr.DataArray) -> xr.DataArray:
+    """Add a z coordinate of zeros to a 2D position array."""
+    pad_zeros = (
+        xr.zeros_like(position.sel(space="y"))
+        .expand_dims("space")
+        .assign_coords(space=["z"])
+    )
+    return xr.concat([position, pad_zeros], dim="space")
+
+
+def _to_ego(position, **kwargs) -> xr.DataArray:
+    """Compute the egocentric transform and apply it to ``position``."""
+    origin, rotation = compute_egocentric_transform(position, **kwargs)
+    return apply_rigid_transform(
+        position, translation=origin, rotation=rotation
     )
 
-    position = valid_poses_dataset.position
 
-    ego_aligner.fit(position)
+# ============= Tests for ego-centric alignment =============
 
-    aligned = ego_aligner.align(position)
 
-    # Test centering
-    if keypoint_to_center is None:
+@pytest.mark.parametrize("origin", ["centroid", "left", None])
+def test_to_egocentric_2d_centering(valid_poses_dataset, origin):
+    """Test that the origin keypoint (or centroid) ends up at zero."""
+    aligned = to_egocentric_2d(
+        valid_poses_dataset.position, origin=origin, front="right"
+    )
+
+    if origin is None:
         expected_zero = aligned.mean(dim="keypoint")
     else:
-        expected_zero = aligned.sel(keypoint=keypoint_to_center)
+        expected_zero = aligned.sel(keypoint=origin)
 
     xr.testing.assert_allclose(expected_zero, xr.zeros_like(expected_zero))
 
 
 @pytest.mark.parametrize(
-    "keypoint_to_align, align_to_vector",
+    "front, axis, expected_front, expected_opposite",
     [
-        ("left", (1, 0)),
-        ("left", (0, -1)),
-        ("right", (0, 1)),
-        ("right", (-1, 0)),
-        ("left", (0.70710678, 0.70710678)),
-        ("right", (-0.70710678, -0.70710678)),
-        ("left", (0.76818644, -0.64022620)),
-        ("right", (-0.54483743, -0.83854169)),
+        ("left", "+x", (1, 0), (0, -1)),
+        ("left", "-y", (0, -1), (-1, 0)),
+        ("right", "+y", (0, 1), (-1, 0)),
+        ("right", "-x", (-1, 0), (0, -1)),
+        ("right", "+x", (1, 0), (0, 1)),
     ],
 )
-def test_ego_centric_aligner_2d_alignment(
-    valid_poses_dataset, keypoint_to_align, align_to_vector
+def test_egocentric_transform_2d_alignment(
+    valid_poses_dataset, front, axis, expected_front, expected_opposite
 ):
-    """Test that the ego-centric aligner correctly centers and rotates."""
-    ego_aligner = EgocentricAligner2d(
-        keypoint_to_center="centroid",
-        keypoint_to_align=keypoint_to_align,
-        align_to_vector=align_to_vector,
+    """Test that a single axis point is rotated onto the requested axis.
+
+    In ``valid_poses_dataset``, "left" and "right" are unit vectors away
+    from "centroid", with "left" rotated 90 degrees counter-clockwise from
+    "right". Aligning one of them therefore fixes the other one too.
+    """
+    position = valid_poses_dataset.position
+    opposite = "right" if front == "left" else "left"
+
+    aligned = to_egocentric_2d(
+        position, origin="centroid", front=front, axis=axis
     )
 
-    position = valid_poses_dataset.position
-
-    if keypoint_to_align == "left":
-        opposite_keypoint = "right"
-        opposite_target_vector = (
-            align_to_vector[1],
-            -align_to_vector[0],
-        )  # perpendicular, to the right (when keypoint_to_align is left)
-    elif keypoint_to_align == "right":
-        opposite_keypoint = "left"
-        opposite_target_vector = (
-            -align_to_vector[1],
-            align_to_vector[0],
-        )  # perpendicular, to the left (when keypoint_to_align is right)
-    else:
-        raise AssertionError(
-            "Invalid keypoint_to_align: "
-            f"{keypoint_to_align}. Must be 'left' or 'right'."
+    for keypoint, expected in [
+        (front, expected_front),
+        (opposite, expected_opposite),
+    ]:
+        kpt = aligned.sel(keypoint=keypoint).transpose(..., "space")
+        np.testing.assert_allclose(
+            kpt.values, np.broadcast_to(expected, kpt.shape), atol=1e-10
         )
 
-    ego_aligner.fit(position)
 
-    aligned = ego_aligner.align(position)
+def test_to_egocentric_2d_matches_compute_and_apply(valid_poses_dataset):
+    """Test that the 2D shortcut equals compute + apply with ``+x``."""
+    position = valid_poses_dataset.position
+    expected = _to_ego(position, origin="left", axis_points={"+x": "right"})
+    result = to_egocentric_2d(position, origin="left", front="right")
+    xr.testing.assert_allclose(result, expected)
 
-    # Test aligmnent of keypoint
-    keypoint_aligned = aligned.sel(keypoint=keypoint_to_align)
-    keypoint_aligned_target = xr.DataArray(
-        np.array(align_to_vector), dims=["space"], coords={"space": ["x", "y"]}
+
+def test_to_egocentric_2d_log(valid_poses_dataset):
+    """Test that ``to_egocentric_2d`` is logged in the attributes."""
+    result = to_egocentric_2d(
+        valid_poses_dataset.position, origin="centroid", front="right"
+    )
+    log_entry = json.loads(result.attrs["log"])[-1]
+    assert log_entry["operation"] == "to_egocentric_2d"
+    assert log_entry["origin"] == "'centroid'"
+    assert log_entry["front"] == "'right'"
+
+
+def test_egocentric_transform_2d_two_axes(valid_poses_dataset):
+    """Test a consistent pair of axis points (exact fit)."""
+    aligned = _to_ego(
+        valid_poses_dataset.position,
+        origin="centroid",
+        axis_points={"+x": "right", "+y": "left"},
+    )
+    for keypoint, expected in [("right", (1, 0)), ("left", (0, 1))]:
+        kpt = aligned.sel(keypoint=keypoint).transpose(..., "space")
+        np.testing.assert_allclose(
+            kpt.values, np.broadcast_to(expected, kpt.shape), atol=1e-10
+        )
+
+
+def test_egocentric_transform_axis_weights(valid_poses_dataset):
+    """Test that a tiny weight all but removes an axis point from the fit.
+
+    ``{"+x": "right", "-y": "left"}`` is a mirrored configuration that no
+    rotation can satisfy. With a tiny weight on ``-y``, only "right"
+    effectively counts.
+    """
+    position = valid_poses_dataset.position
+    weighted = _to_ego(
+        position,
+        origin="centroid",
+        axis_points={"+x": "right", "-y": "left"},
+        axis_weights={"-y": 1e-12},
+    )
+    expected = _to_ego(
+        position, origin="centroid", axis_points={"+x": "right"}
+    )
+    xr.testing.assert_allclose(weighted, expected)
+
+
+@pytest.mark.parametrize("n_space", [2, 3])
+@pytest.mark.parametrize(
+    "axis_points",
+    [
+        {"+x": "right"},
+        {"+x": "right", "+y": "left"},
+        {"+x": "right", "-y": "left"},  # mirrored: no exact rotation exists
+    ],
+)
+def test_egocentric_rotation_is_proper(
+    valid_poses_dataset, n_space, axis_points
+):
+    """Test that rotations are orthogonal with determinant +1."""
+    position = valid_poses_dataset.position
+    if n_space == 3:
+        position = _pad_to_3d(position)
+
+    _, rotation = compute_egocentric_transform(
+        position, origin="centroid", axis_points=axis_points
+    )
+    assert rotation.dims[-2:] == ("space_rot", "space")
+
+    mats = rotation.values.reshape(-1, n_space, n_space)
+    identity = np.broadcast_to(np.eye(n_space), mats.shape)
+    np.testing.assert_allclose(
+        mats @ mats.transpose(0, 2, 1), identity, atol=1e-9
+    )
+    np.testing.assert_allclose(np.linalg.det(mats), 1.0)
+
+
+@pytest.mark.parametrize(
+    "origin, axis_points",
+    [
+        ("centroid", {"+x": "left"}),
+        ("centroid", {"-y": "right"}),
+        ("left", {"+y": "centroid"}),
+        ("right", {"-x": "left"}),
+        (None, {"+x": "right", "+y": "left"}),
+    ],
+)
+def test_egocentric_transform_2d_inverse(
+    valid_poses_dataset, origin, axis_points
+):
+    """Test that the inverse transform recovers the original positions."""
+    position = valid_poses_dataset.position
+    ego_origin, rotation = compute_egocentric_transform(
+        position, origin=origin, axis_points=axis_points
+    )
+    aligned = apply_rigid_transform(
+        position, translation=ego_origin, rotation=rotation
+    )
+    restored = apply_rigid_transform(
+        aligned, translation=ego_origin, rotation=rotation, inverse=True
+    )
+    xr.testing.assert_allclose(restored, position)
+
+
+@pytest.mark.parametrize("origin", ["centroid", None])
+def test_egocentric_transform_3d_centering(valid_poses_dataset, origin):
+    """Test that the origin keypoint (or centroid) ends up at zero in 3D."""
+    aligned = _to_ego(
+        _pad_to_3d(valid_poses_dataset.position),
+        origin=origin,
+        axis_points={"+x": "right", "+y": "left"},
     )
 
-    diff = keypoint_aligned - keypoint_aligned_target
-    assert np.allclose(diff.values, 0)
+    if origin is None:
+        expected_zero = aligned.mean(dim="keypoint")
+    else:
+        expected_zero = aligned.sel(keypoint=origin)
 
-    # Test alignment of opposite keypoint
-    opposite_keypoint_aligned = aligned.sel(keypoint=opposite_keypoint)
-    opposite_keypoint_aligned_target = xr.DataArray(
-        np.array(opposite_target_vector),
-        dims=["space"],
-        coords={"space": ["x", "y"]},
+    xr.testing.assert_allclose(expected_zero, xr.zeros_like(expected_zero))
+
+
+@pytest.mark.parametrize(
+    "axis_points, expected",
+    [
+        (
+            {"+x": "right", "+y": "left"},
+            {"right": (1, 0, 0), "left": (0, 1, 0)},
+        ),
+        (
+            {"+x": "right", "+z": "left"},
+            {"right": (1, 0, 0), "left": (0, 0, 1)},
+        ),
+        (
+            {"-z": "right", "+y": "left"},
+            {"right": (0, 0, -1), "left": (0, 1, 0)},
+        ),
+    ],
+)
+def test_egocentric_transform_3d_alignment(
+    valid_poses_dataset, axis_points, expected
+):
+    """Test that two perpendicular axis points are aligned exactly in 3D."""
+    aligned = _to_ego(
+        _pad_to_3d(valid_poses_dataset.position),
+        origin="centroid",
+        axis_points=axis_points,
     )
+    for keypoint, vec in expected.items():
+        kpt = aligned.sel(keypoint=keypoint).transpose(..., "space")
+        np.testing.assert_allclose(
+            kpt.values, np.broadcast_to(vec, kpt.shape), atol=1e-10
+        )
 
-    diff = opposite_keypoint_aligned - opposite_keypoint_aligned_target
 
-    assert np.allclose(diff.values, 0)
+def test_egocentric_transform_3d_inverse(valid_poses_dataset):
+    """Test that the inverse transform recovers the original 3D positions."""
+    position_3d = _pad_to_3d(valid_poses_dataset.position)
+    origin, rotation = compute_egocentric_transform(
+        position_3d,
+        origin="centroid",
+        axis_points={"+x": "right", "+y": "left"},
+    )
+    aligned = apply_rigid_transform(
+        position_3d, translation=origin, rotation=rotation
+    )
+    restored = apply_rigid_transform(
+        aligned, translation=origin, rotation=rotation, inverse=True
+    )
+    xr.testing.assert_allclose(restored, position_3d)
 
 
-def test_ego_centric_aligner_is_fitted(valid_poses_dataset):
+@pytest.mark.parametrize(
+    "n_space, kwargs, expected_message",
+    [
+        (2, {"axis_points": {}}, "At least one axis_point"),
+        (2, {"axis_points": {"+z": "left"}}, "only allowed in 3D"),
+        (2, {"axis_points": {"+x": "nose"}}, "nose"),
+        (
+            2,
+            {"origin": "left", "axis_points": {"+x": "left"}},
+            "cannot also be an axis point",
+        ),
+        (
+            3,
+            {"axis_points": {"+x": "left"}, "axis_weights": {"+y": 1.0}},
+            "axis_weights contains axes not in axis_points",
+        ),
+        *[
+            (
+                2,
+                {
+                    "axis_points": {"+x": "left", "+y": "right"},
+                    "axis_weights": {"+y": weight},
+                },
+                "axis_weights must be positive and finite",
+            )
+            for weight in [0.0, -1.0, np.nan, np.inf]
+        ],
+    ],
+)
+def test_compute_egocentric_transform_invalid_input(
+    valid_poses_dataset, n_space, kwargs, expected_message
+):
+    """Test that invalid arguments raise a ValueError."""
+    position = valid_poses_dataset.position
+    if n_space == 3:
+        position = _pad_to_3d(position)
+    with pytest.raises(ValueError, match=expected_message):
+        compute_egocentric_transform(position, **kwargs)
+
+
+def test_egocentric_2d_3d_confusion(valid_poses_dataset):
+    """Test that 2D-only functions reject 3D data and vice versa."""
     position_2d = valid_poses_dataset.position
-
-    pad_zeros = (
-        xr.zeros_like(position_2d.sel(space="y"))
-        .expand_dims("space")
-        .assign_coords(space=["z"])
-    )
-    position_3d = xr.concat([position_2d, pad_zeros], dim="space")
-
-    # Test align without fit raises RuntimeError
-    with pytest.raises(RuntimeError):
-        ego_aligner = EgocentricAligner2d(
-            keypoint_to_align="left", keypoint_to_center=None
-        )
-        ego_aligner.align(position_2d)
-
-    with pytest.raises(RuntimeError):
-        ego_aligner = EgocentricAligner3d(
-            keypoints_to_align=["left", "right"],
-            align_to_vectors=[(-1, 0, 0), (1, 0, 0)],
-        )
-        ego_aligner.align(position_3d)
-
-    # Test 2D/3d fit confusion
-    with pytest.raises(ValueError):
-        ego_aligner_2d = EgocentricAligner2d(
-            keypoint_to_align="left", keypoint_to_center=None
-        )
-
-        ego_aligner_2d.fit(position_3d)
+    position_3d = _pad_to_3d(position_2d)
 
     with pytest.raises(ValueError):
-        ego_aligner_3d = EgocentricAligner3d(
-            keypoints_to_align=["left", "right"],
-            align_to_vectors=[(-1, 0, 0), (1, 0, 0)],
+        to_egocentric_2d(position_3d, front="left")
+
+    with pytest.raises(ValueError, match="only allowed in 3D"):
+        compute_egocentric_transform(
+            position_2d, axis_points={"+x": "left", "+z": "right"}
         )
-        ego_aligner_3d.fit(position_2d)
 
-
-@pytest.mark.parametrize(
-    "keypoint_to_center, keypoint_to_align, align_to_vector",
-    [
-        ("centroid", "left", (1, 0)),
-        ("centroid", "right", (0, -1)),
-        ("left", "centroid", (0.76818644, -0.64022620)),
-        ("right", "left", (-0.54483743, -0.83854169)),
-    ],
-)
-def test_ego_centric_aligner_2d_inverse(
-    valid_poses_dataset,
-    keypoint_to_center,
-    keypoint_to_align,
-    align_to_vector,
-):
-    """Test that the ego-centric aligner correctly aligns inversly."""
-    ego_aligner = EgocentricAligner2d(
-        keypoint_to_center=keypoint_to_center,
-        keypoint_to_align=keypoint_to_align,
-        align_to_vector=align_to_vector,
-    )
-
-    position = valid_poses_dataset.position
-
-    ego_aligner.fit(position)
-
-    aligned = ego_aligner.align(position)
-
-    xr.testing.assert_allclose(ego_aligner.inverse_align(aligned), position)
-
-
-@pytest.mark.parametrize(
-    "keypoint_to_center",
-    ["centroid", None],
-)
-def test_ego_centric_aligner_3d_centering(
-    valid_poses_dataset, keypoint_to_center
-):
-    position = valid_poses_dataset.position
-
-    pad_zeros = (
-        xr.zeros_like(position.sel(space="y"))
-        .expand_dims("space")
-        .assign_coords(space=["z"])
-    )
-    position_3d = xr.concat([position, pad_zeros], dim="space")
-
-    ego_aligner = EgocentricAligner3d(
-        keypoint_to_center=keypoint_to_center,
-        keypoints_to_align=["left", "right"],
-        align_to_vectors=[[-1, 1, 0], [1, 1, 0]],
-    ).fit(position_3d)
-
-    aligned = ego_aligner.align(position_3d)
-
-    # Test centering
-    if keypoint_to_center is None:
-        expected_zero = aligned.mean(dim="keypoint")
-    else:
-        expected_zero = aligned.sel(keypoint=keypoint_to_center)
-
-    xr.testing.assert_allclose(expected_zero, xr.zeros_like(expected_zero))
-
-
-@pytest.mark.parametrize(
-    "keypoints_to_align, align_to_vectors, alignment_weights, expected_error",
-    [
-        [[], [], None, ValueError],
-        [
-            ["left", "right"],
-            [(-1, 0, 0), (1, 0, 0), (0, 0, 0)],
-            None,
-            ValueError,
-        ],
-        [
-            ["left", "right", "centroid"],
-            [
-                (-1, 0, 0),
-                (1, 0, 0),
-            ],
-            [1.0, 2.0],
-            ValueError,
-        ],
-        [
-            ["left", "right"],
-            [
-                (-1, 0, 0),
-                (1, 0, 0),
-            ],
-            [1.0, 2.0, 3.0],
-            ValueError,
-        ],
-    ],
-)
-def test_ego_centric_aligner_3d_init(
-    keypoints_to_align, align_to_vectors, alignment_weights, expected_error
-):
-    with pytest.raises(expected_error):
-        EgocentricAligner3d(
-            keypoints_to_align=keypoints_to_align,
-            align_to_vectors=align_to_vectors,
-            alignment_weights=alignment_weights,
+    with pytest.raises(ValueError, match="Expected 2 or 3 spatial"):
+        compute_egocentric_transform(
+            position_2d.sel(space=["x"]), axis_points={"+x": "left"}
         )
 
 
-def test_ego_centric_aligner_3d_inverse(valid_poses_dataset):
+def test_egocentric_transform_with_nan(valid_poses_dataset_with_nan):
+    """Test that NaNs in the axis/origin keypoints give NaN frames only.
+
+    In ``valid_poses_dataset_with_nan``, "right" of id_0 is NaN in every
+    frame and "centroid" of id_0 is NaN in frames 3, 7 and 8. id_1 has no
+    missing values.
+    """
+    position = valid_poses_dataset_with_nan.position
+
+    # id_0 has no valid "right", so its rotation is NaN everywhere
+    _, rotation = compute_egocentric_transform(
+        position, origin="centroid", axis_points={"+x": "right"}
+    )
+    assert rotation.sel(individual="id_0").isnull().all()
+    assert rotation.sel(individual="id_1").notnull().all()
+
+    # Missing origin frames are NaN, the rest are finite
+    _, rotation = compute_egocentric_transform(
+        position, origin="centroid", axis_points={"+y": "left"}
+    )
+    rot_id0 = rotation.sel(individual="id_0")
+    nan_frames = [0, 3, 7, 8]  # left is NaN at 0, centroid at 3, 7, 8
+    assert rot_id0.sel(time=nan_frames).isnull().all()
+    assert rot_id0.drop_sel(time=nan_frames).notnull().all()
+
+
+# Frames of id_0 in ``valid_poses_dataset_with_nan`` where "left" (t=0) or
+# "centroid" (t=3, 7, 8) is NaN. "right" of id_0 is NaN in every frame.
+CENTROID_NAN_FRAMES_ID0 = [0, 3, 7, 8]
+
+
+@pytest.mark.parametrize("n_space", [2, 3])
+def test_egocentric_transform_with_nan_output(
+    valid_poses_dataset_with_nan, n_space
+):
+    """Test which entries of the transformed positions are NaN.
+
+    Frames with an invalid transform are NaN for every keypoint. In all
+    other frames, only keypoints that were NaN in the input stay NaN.
+    """
+    position = valid_poses_dataset_with_nan.position
+    if n_space == 3:
+        position = _pad_to_3d(position)
+
+    aligned = _to_ego(position, origin="centroid", axis_points={"+y": "left"})
+    aligned_id0 = aligned.sel(individual="id_0")
+
+    # Invalid transform: everything NaN
+    assert aligned_id0.sel(time=CENTROID_NAN_FRAMES_ID0).isnull().all()
+
+    # Valid transform: NaN only where the input was NaN
+    valid_id0 = aligned_id0.drop_sel(time=CENTROID_NAN_FRAMES_ID0)
+    assert valid_id0.sel(keypoint=["centroid", "left"]).notnull().all()
+    assert valid_id0.sel(keypoint="right").isnull().all()
+
+    # The other individual is unaffected
+    assert aligned.sel(individual="id_1").notnull().all()
+
+
+def test_to_egocentric_2d_with_nan(valid_poses_dataset_with_nan):
+    """Test that ``to_egocentric_2d`` propagates NaNs per frame."""
+    position = valid_poses_dataset_with_nan.position
+    aligned = to_egocentric_2d(position, origin="centroid", front="left")
+
+    nan_frames = aligned.isnull().all(dim=["space", "keypoint"])
+    expected = xr.zeros_like(nan_frames, dtype=bool)
+    expected.loc[{"individual": "id_0", "time": CENTROID_NAN_FRAMES_ID0}] = (
+        True
+    )
+    xr.testing.assert_equal(nan_frames, expected)
+
+
+def test_egocentric_transform_with_nan_centroid_origin(
+    valid_poses_dataset_with_nan,
+):
+    """Test the centroid origin (origin=None) with missing keypoints."""
+    position = valid_poses_dataset_with_nan.position
+    origin, rotation = compute_egocentric_transform(
+        position, origin=None, axis_points={"+x": "left"}
+    )
+
+    assert origin.notnull().all()
+
+    rot_id0 = rotation.sel(individual="id_0")
+    assert rot_id0.sel(time=CENTROID_NAN_FRAMES_ID0).isnull().all()
+    assert rot_id0.drop_sel(time=CENTROID_NAN_FRAMES_ID0).notnull().all()
+    assert rotation.sel(individual="id_1").notnull().all()
+
+
+def test_apply_rigid_transform_partial_nan_in_data(valid_poses_dataset):
+    """Test that a NaN in one coordinate only affects that keypoint.
+
+    Rotating mixes x and y, so a NaN in x makes both rotated coordinates
+    NaN, but other keypoints in the same frame stay finite.
+    """
+    position_with_a_nan = valid_poses_dataset.position.copy()
+    nan_point = {"individual": "id_1", "keypoint": "right", "time": 5}
+    position_with_a_nan.loc[nan_point] = np.nan
+
+    # Transform from the clean data, applied to the data with the NaN
+    origin, rotation = compute_egocentric_transform(
+        valid_poses_dataset.position,
+        origin="centroid",
+        axis_points={"+x": "left"},
+    )
+    aligned = apply_rigid_transform(
+        position_with_a_nan, translation=origin, rotation=rotation
+    )
+
+    assert aligned.sel(nan_point).isnull().all()
+    assert aligned.isnull().sum() == aligned.sizes["space"]
+
+
+@pytest.mark.parametrize("n_space", [2, 3])
+def test_egocentric_transform_inverse_with_nan(
+    valid_poses_dataset_with_nan, n_space
+):
+    """Test the round trip with NaNs.
+
+    Points are restored exactly where both the transform and the point
+    itself are complete. Otherwise the whole point comes back as NaN,
+    because rotating mixes all spatial components. (In 3D, ``_pad_to_3d``
+    gives the all-NaN "right" keypoint a z of 0, so it is partly NaN.)
+    """
+    position = valid_poses_dataset_with_nan.position
+    if n_space == 3:
+        position = _pad_to_3d(position)
+
+    origin, rotation = compute_egocentric_transform(
+        position, origin="centroid", axis_points={"+y": "left"}
+    )
+    aligned = apply_rigid_transform(
+        position, translation=origin, rotation=rotation
+    )
+    restored = apply_rigid_transform(
+        aligned, translation=origin, rotation=rotation, inverse=True
+    )
+
+    valid_transform = rotation.notnull().all(dim=["space_rot", "space"])
+    valid_point = position.notnull().all(dim="space")
+    xr.testing.assert_allclose(
+        restored, position.where(valid_transform & valid_point)
+    )
+
+
+def test_apply_rigid_transform_reindexes_to_data(valid_poses_dataset):
+    """Test that frames without a transform become NaN, not dropped."""
     position = valid_poses_dataset.position
-
-    pad_zeros = (
-        xr.zeros_like(position.sel(space="y"))
-        .expand_dims("space")
-        .assign_coords(space=["z"])
+    origin, rotation = compute_egocentric_transform(
+        position, origin="centroid", axis_points={"+x": "right"}
     )
-    position_3d = xr.concat([position, pad_zeros], dim="space")
-
-    ego_aligner = EgocentricAligner3d(
-        keypoint_to_center="centroid",
-        keypoints_to_align=["left", "right"],
-        align_to_vectors=[[-1, 1, 0], [1, 1, 0]],
+    subset = {"time": slice(0, 4)}
+    aligned = apply_rigid_transform(
+        position, translation=origin.sel(subset), rotation=rotation.sel(subset)
     )
 
-    ego_aligner.fit(position_3d)
+    assert aligned.sizes == position.sizes
+    assert aligned.sel(time=slice(0, 4)).notnull().all()
+    assert aligned.sel(time=slice(5, None)).isnull().all()
 
-    aligned = ego_aligner.align(position_3d)
 
-    xr.testing.assert_allclose(ego_aligner.inverse_align(aligned), position_3d)
+def test_apply_rigid_transform_space_mismatch(valid_poses_dataset):
+    """Test that a transform with other space coords than data fails."""
+    position_2d = valid_poses_dataset.position
+    position_3d = _pad_to_3d(position_2d)
+    origin_2d, rotation_2d = compute_egocentric_transform(
+        position_2d, origin="centroid", axis_points={"+x": "right"}
+    )
+    origin_3d, rotation_3d = compute_egocentric_transform(
+        position_3d, origin="centroid", axis_points={"+x": "right"}
+    )
+
+    # 2D transform on 3D data, and vice versa
+    with pytest.raises(ValueError):
+        apply_rigid_transform(
+            position_3d, translation=origin_2d, rotation=None
+        )
+    with pytest.raises(ValueError):
+        apply_rigid_transform(
+            position_3d, translation=None, rotation=rotation_2d
+        )
+    with pytest.raises(ValueError):
+        apply_rigid_transform(
+            position_2d, translation=None, rotation=rotation_3d
+        )
+
+    # Missing spatial dimension
+    with pytest.raises(ValueError):
+        apply_rigid_transform(
+            position_2d,
+            translation=None,
+            rotation=rotation_2d.isel(space_rot=0, drop=True),
+        )
+
+    # Same labels in a different order are fine (reindexed by label)
+    rot_reordered = rotation_3d.sel(space=["z", "x", "y"])
+    xr.testing.assert_allclose(
+        apply_rigid_transform(
+            position_3d, translation=origin_3d, rotation=rot_reordered
+        ),
+        apply_rigid_transform(
+            position_3d, translation=origin_3d, rotation=rotation_3d
+        ),
+    )
+
+
+def test_apply_rigid_transform_rotate_or_translate_only(valid_poses_dataset):
+    """Test rotation-only and translation-only modes."""
+    position = valid_poses_dataset.position
+    origin, rotation = compute_egocentric_transform(
+        position, origin="centroid", axis_points={"+x": "right"}
+    )
+
+    # Rotation only (e.g. for velocities) preserves vector norms
+    velocity = position.differentiate("time")
+    rotated = apply_rigid_transform(
+        velocity, translation=None, rotation=rotation
+    )
+    xr.testing.assert_allclose(
+        np.hypot(rotated.sel(space="x"), rotated.sel(space="y")),
+        np.hypot(velocity.sel(space="x"), velocity.sel(space="y")),
+    )
+
+    # Translation only is a plain subtraction
+    translated = apply_rigid_transform(
+        position, translation=origin, rotation=None
+    )
+    xr.testing.assert_allclose(translated, position - origin)
+
+    with pytest.raises(ValueError, match="At least one"):
+        apply_rigid_transform(position, translation=None, rotation=None)

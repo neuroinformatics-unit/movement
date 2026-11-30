@@ -1,18 +1,21 @@
 """Compute and apply spatial transforms."""
 
 import itertools
-from functools import partial
-from typing import cast
+from collections.abc import Hashable, Mapping
+from typing import Literal, cast
 
 import cv2
 import numpy as np
 import xarray as xr
 from numpy.typing import ArrayLike
-from scipy.spatial.transform import Rotation
 
-from movement.utils.logging import log_to_attrs, logger
-from movement.utils.vector import compute_signed_angle_2d, convert_to_unit
+from movement.utils.logging import log_to_attrs
+from movement.utils.vector import convert_to_unit
 from movement.validators.arrays import validate_dims_coords
+
+Axis = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
+Axis2D = Literal["+x", "-x", "+y", "-y"]
+_AXIS_INDEX = {"x": 0, "y": 1, "z": 2}
 
 
 @log_to_attrs
@@ -408,469 +411,404 @@ def _rotation_matrix_2d_from_angle(
     )
 
 
-class EgocentricAligner2d:
-    """Align 2D pose tracks to an egocentric coordinate system.
+def _axis_to_vector(axis: Axis, n_space) -> np.ndarray:
+    """Convert e.g. '-y' to [0, -1] (2D) or [0, -1, 0] (3D)."""
+    if axis[1] not in _AXIS_INDEX:
+        raise ValueError("Unknown axis in '{axis}'")
 
-    For each frame and individual, computes a centroid (the origin of the
-    egocentric coordinate system) and a rotation angle (derived from the
-    heading of ``keypoint_to_align`` relative to the new origin). That
-    maps the input world coordinates onto a ego-centerically aligned
-    coordinates such that its heading points along ``align_to_vector``.
+    idx = _AXIS_INDEX[axis[1]]
+    if idx >= n_space:
+        raise ValueError(f"Axis '{axis}' is not valid for {n_space}D data.")
+    vec = np.zeros(n_space)
+    vec[idx] = 1.0 if axis[0] == "+" else -1.0
+    return vec
 
-    The fitted transform can be applied to position data via :meth:`align`,
-    and inverted via :meth:`inverse_align`.
+
+def compute_egocentric_transform(
+    position: xr.DataArray,
+    *,
+    origin: Hashable | None = None,
+    axis_points: Mapping[Axis, Hashable],
+    axis_weights: Mapping[Axis, float] | None = None,
+) -> tuple[xr.DataArray, xr.DataArray]:
+    """Compute the per-frame egocentric transform (2D or 3D).
+
+    The egocentric frame is centred on ``origin`` and rotated so that the
+    directions from the origin to the ``axis_points`` keypoints line up
+    with the requested axes. The result satisfies
+    ``x_ego = rotation @ (x - origin)`` and can be applied with
+    :func:`apply_rigid_transform`.
 
     Parameters
     ----------
-    keypoint_to_align : str
-        Keypoint whose position (relative to the centroid) defines the
-        heading direction used to compute the rotation angle.
-    keypoint_to_center : str or None
-        Keypoint used to define the egocentric origin at each frame. If
-        ``None``, the centroid is the mean position over all keypoints.
-    align_to_vector : tuple of int, default (1, 0)
-        The 2D vector that ``keypoint_to_align``'s heading is rotated to
-        align with, expressed in (x, y) order. Defaults to the positive
-        x-axis.
+    position
+        Position data with a ``space`` dimension (``["x", "y"]`` or
+        ``["x", "y", "z"]``) and a ``keypoint`` dimension.
+    origin
+        Name of the keypoint used as the origin. If ``None`` (default),
+        the centroid of all keypoints is used.
+    axis_points
+        Mapping from egocentric axis (``"+x"``, ``"-x"``, ``"+y"``,
+        ``"-y"``, ``"+z"``, ``"-z"``) to the keypoint that should point
+        along it, e.g. ``{"+x": "snout", "+y": "left_ear"}``.
+    axis_weights
+        Positive weight per axis in ``axis_points``, setting its influence
+        when not all axis points can be matched exactly. Axes not listed
+        get weight 1 (default).
 
-    Attributes
-    ----------
-    centroid_ : xarray.DataArray or None
-        The fitted per-frame, per-individual centroid position. Set by
-        :meth:`fit`; ``None`` before fitting.
-    rotation_ : xarray.DataArray or None
-        The fitted per-frame, per-individual 2D rotation matrices, with
-        dims ``(..., space_rot, space)`` where ``space`` is the axis
-        contracted over when applying the rotation. Set by :meth:`fit`;
-        ``None`` before fitting.
+    Returns
+    -------
+    tuple[xarray.DataArray, xarray.DataArray]
+        ``(origin, rotation)``: origin positions with dims
+        ``(..., space)`` and rotation matrices with dims
+        ``(..., space_rot, space)``, one per frame and individual.
+
+    See Also
+    --------
+    apply_rigid_transform : Apply the computed transform.
+    to_egocentric_2d : Shortcut for the common 2D case.
 
     Notes
     -----
-    This class borrows its ``fit``/``align``/``inverse_align`` structure from
-    the scikit-learn transformer convention (``fit``/``transform``/
-    ``inverse_transform``), even though ``fit`` is typically called on the
-    same data subsequently passed to ``align`` rather than on a separate
-    training set. Keeping the estimated transform as fitted state
-    (:attr:`centroid_`, :attr:`rotation_`) rather than returning it directly
-    means the same fitted transform can be reused later - e.g. applied to a
-    different set of keypoints than the ones used to estimate it.
+    The rotation is the weighted least-squares fit of the observed
+    directions onto the target axes (Wahba's problem), solved via SVD.
+    Only directions matter, not distances. In 2D a single axis point
+    fixes the rotation; in 3D at least two (non-collinear) ones are
+    needed, otherwise the rotation about that axis (roll) is arbitrary.
+    Frames where the origin or any axis point is NaN get a NaN rotation.
+
+    Examples
+    --------
+    >>> from movement.transforms import (
+    ...     apply_rigid_transform,
+    ...     compute_egocentric_transform,
+    ... )
+    >>> origin, rotation = compute_egocentric_transform(
+    ...     ds["position"],
+    ...     origin="neck",
+    ...     axis_points={"+x": "snout", "+z": "head_top"},
+    ... )
+    >>> ego = apply_rigid_transform(
+    ...     ds["position"], translation=origin, rotation=rotation
+    ... )
 
     """
+    # check dimensionality, space and keypoint required
+    validate_dims_coords(position, {"space": [], "keypoint": []})
+    n_space_dim = len(position.coords["space"])
 
-    def __init__(
-        self,
-        keypoint_to_align: str,
-        keypoint_to_center: str | None,
-        align_to_vector: tuple[float, float] = (1, 0),
-    ):
-        """Create a new instance."""
-        self.keypoint_to_align = keypoint_to_align
-        self.keypoint_to_center = keypoint_to_center
-        self.align_to_vector = np.asarray(align_to_vector)
+    if n_space_dim not in (2, 3):
+        raise ValueError(
+            f"Expected 2 or 3 spatial dimensions, got {n_space_dim}: "
+            f"{list(position.coords['space'].values)}"
+        )
+    validate_dims_coords(
+        position, {"space": ["x", "y", "z"][:n_space_dim]}, exact_coords=True
+    )
 
-        self.centroid_: xr.DataArray | None = None
-        self.rotation_: xr.DataArray | None = (
-            None  # dims: (..., space, space_rot)
+    # check axis_points
+    if len(axis_points) == 0:
+        raise ValueError("At least one axis_point required")
+
+    if n_space_dim == 2 and any([axis.endswith("z") for axis in axis_points]):
+        raise ValueError("'+z'/'-z' axis are only allowed in 3D data.")
+
+    reference_axes = list(axis_points.keys())  # e.g. ["+x", "-y"]
+    keypoints_to_align = list(axis_points.values())  # e.g. ["Nose", "EarL"]
+
+    # Check that no keypoint is appearing twice
+    if len(set(keypoints_to_align)) != len(keypoints_to_align):
+        raise ValueError("Each keypoint can be used for only one axis.")
+
+    # check that the keypoints are available in position
+    validate_dims_coords(position, {"keypoint": keypoints_to_align})
+
+    # check origin not in keypoints
+    if origin is not None and origin in keypoints_to_align:
+        raise ValueError(
+            f"The origin keypoint '{origin}' cannot also be an axis point."
+        )
+    # check axis_weights
+    if axis_weights is None:
+        axis_weights = {}
+    unknown_axes = [ax for ax in axis_weights if ax not in axis_points]
+    if unknown_axes:
+        raise ValueError(
+            f"axis_weights contains axes not in axis_points: {unknown_axes}"
         )
 
-    def fit(self, position: xr.DataArray) -> "EgocentricAligner2d":
-        """Compute the egocentric centroid and rotation matrix for each frame.
+    # weights must be positive and finite
+    weight_values = [float(axis_weights.get(ax, 1.0)) for ax in reference_axes]
+    if not all(np.isfinite(w) and w > 0 for w in weight_values):
+        raise ValueError("axis_weights must be positive and finite.")
 
-        Parameters
-        ----------
-        position : xarray.DataArray
-            Position data with dims including ``space`` (with coordinates
-            ``"x"`` and ``"y"``) and ``keypoint``.
+    # Centering, dimension-agnostic
+    if origin is None:
+        origin_centroid = position.mean(dim="keypoint")
+    else:
+        origin_centroid = position.sel(keypoint=origin, drop=True)
 
-        Returns
-        -------
-        EgocentricAligner2d
-            self, with :attr:`centroid_` and :attr:`rotation_` populated.
+    # Observed unit vectors, one per axis point: dims (..., axis, space)
+    observed = convert_to_unit(
+        (position.sel(keypoint=keypoints_to_align) - origin_centroid)
+        .rename(keypoint="axis")
+        .assign_coords(axis=reference_axes)
+    )
 
-        Raises
-        ------
-        ValueError
-            If ``ds`` is missing the expected ``space`` coordinates or
-            ``keypoint_to_align`` is not among ``ds``'s keypoints.
+    # Target unit vectors in the egocentric frame: dims (axis, space_rot)
+    space_coord = position.coords["space"].values
+    reference = xr.DataArray(
+        np.stack([_axis_to_vector(ax, n_space_dim) for ax in reference_axes]),
+        dims=("axis", "space_rot"),
+        coords={"axis": reference_axes, "space_rot": space_coord},
+    )
+    weights = xr.DataArray(
+        weight_values,
+        dims="axis",
+        coords={"axis": reference_axes},
+    )
 
-        """
-        validate_dims_coords(
-            position, {"space": ["x", "y"]}, exact_coords=True
-        )
-        validate_dims_coords(position, {"keypoint": [self.keypoint_to_align]})
+    rotation = xr.apply_ufunc(
+        _batched_kabsch,
+        observed,
+        reference,
+        weights,
+        input_core_dims=[["axis", "space"], ["axis", "space_rot"], ["axis"]],
+        output_core_dims=[["space_rot", "space"]],
+    )
 
-        if self.keypoint_to_center is None:
-            self.centroid_ = position.mean(dim="keypoint")
-        else:
-            self.centroid_ = position.sel(keypoint=self.keypoint_to_center)
-
-        centered = position - self.centroid_
-
-        angles = compute_signed_angle_2d(
-            centered.sel(keypoint=self.keypoint_to_align), self.align_to_vector
-        )
-
-        self.rotation_ = _rotation_matrix_2d_from_angle(
-            angles, position.coords["space"].values
-        )
-        return self
-
-    def _check_is_fitted(self):
-        if self.rotation_ is None or self.centroid_ is None:
-            raise RuntimeError(
-                "Call `.fit(position)` before using the aligner."
-            )
-
-    def align(self, position: xr.DataArray) -> xr.DataArray:
-        """Transform position data from world to egocentric coordinates.
-
-        Parameters
-        ----------
-        position : xarray.DataArray
-            Position data with a ``space`` dimension, sharing the
-            coordinates system with the data used in :meth:`fit`.
-
-        Returns
-        -------
-        xarray.DataArray
-            ``position`` re-centred on the fitted centroid and rotated so
-            that ``keypoint_to_align``'s heading points along
-            ``align_to_vector``. Same dims/shape as the input.
-
-        Raises
-        ------
-        RuntimeError
-            If called before :meth:`fit`.
-
-        """
-        self._check_is_fitted()
-        assert self.centroid_ is not None
-        assert self.rotation_ is not None
-
-        validate_dims_coords(
-            position, {"space": ["x", "y"]}, exact_coords=True
-        )
-
-        # Center
-        centered = position - self.centroid_
-
-        # Apply rotation
-        rotated = xr.dot(self.rotation_, centered, dim="space")
-
-        # Clean-up and transpose to original order
-        aligned = rotated.rename(space_rot="space").transpose(*position.dims)
-
-        return aligned
-
-    def inverse_align(self, position: xr.DataArray) -> xr.DataArray:
-        """Transform position data from egocentric back to world coordinates.
-
-        Applies the inverse of :meth:`align` - the transpose of the fitted
-        rotation followed by adding back the fitted centroid.
-
-        Parameters
-        ----------
-        position : xarray.DataArray
-            Position data in the egocentric frame produced by :meth:`align`.
-
-        Returns
-        -------
-        xarray.DataArray
-            ``position`` mapped back into world coordinates. Same dims/
-            shape as the input.
-
-        Raises
-        ------
-        RuntimeError
-            If called before :meth:`fit`.
-
-        """
-        self._check_is_fitted()
-        assert self.centroid_ is not None
-        assert self.rotation_ is not None
-
-        validate_dims_coords(
-            position, {"space": ["x", "y"]}, exact_coords=True
-        )
-
-        # Create inverse rotation by transposing the rotation matrices
-        rot_T = self.rotation_.rename(space="space_tmp").rename(
-            space_rot="space", space_tmp="space_rot"
-        )
-
-        # Apply inverse rotation
-        rotated = xr.dot(rot_T, position, dim="space")
-
-        # Clean-up and transpose to original order
-        rotated = rotated.rename(space_rot="space").transpose(*position.dims)
-
-        # Undo centering
-        inverse_aligned = rotated + self.centroid_
-
-        return inverse_aligned
+    return origin_centroid, rotation
 
 
-class EgocentricAligner3d:
-    """Align 3D pose tracks to an egocentric coordinate system.
-
-    Unlike :class:`EgocentricAligner2d`, which derives a single heading
-    angle from one keypoint, this aligner estimates a full 3D rotation by
-    solving Wahba's problem (via :meth:`scipy.spatial.transform.Rotation.
-    align_vectors`): given the centred positions of ``keypoints_to_align``
-    at each frame, it finds the rotation that best maps them, in a
-    weighted least-squares sense, onto the corresponding directions in
-    ``align_to_vectors``. The fitted transform is applied to full position
-    data via :meth:`align`, and inverted via :meth:`inverse_align`.
+def _batched_kabsch(
+    observed: np.ndarray, reference: np.ndarray, weights: np.ndarray
+) -> np.ndarray:
+    """Solve Wahba's problem for a batch of vector sets.
 
     Parameters
     ----------
-    keypoints_to_align : list of str
-        Keypoints whose (centered) positions define the orientation. At
-        least two (non-collinear) keypoints are needed to fully determine
-        the rotation; with only one, the rotation about that axis, defined
-        by that keypoint, is left undetermined (scipy returns a valid but
-        arbitrary solution along that axis).
-    align_to_vectors : list of tuple of float
-        Target (x, y, z) direction for each entry in ``keypoints_to_align``,
-        in the same order, that its centred position is rotated towards.
-        Must be the same length as ``keypoints_to_align``.
-    alignment_weights : list of float, optional
-        Per-keypoint weight in the least-squares rotation fit, in the same
-        order as ``keypoints_to_align``. Must be the same length as
-        ``keypoints_to_align`` if given. Defaults to equal weighting.
-    keypoint_to_center : str or None, default None
-        Keypoint used to define the egocentric origin at each frame. If
-        ``None``, the centroid is the mean position over all keypoints.
+    observed
+        Array of shape ``(..., k, n)``: ``k`` observed vectors of
+        dimension ``n`` per batch entry.
+    reference
+        Array of shape ``(..., k, n)``: the target vectors, broadcastable
+        against ``observed``.
+    weights
+        Array of shape ``(..., k)``: non-negative weight per vector,
+        broadcastable against ``observed``.
 
-    Attributes
+    Returns
+    -------
+    numpy.ndarray
+        Proper rotation matrices ``R`` of shape ``(..., n, n)`` minimizing
+        ``sum_k w_k * ||ref_k - R @ obs_k||^2`` with ``det(R) = +1``.
+        Batch entries with any non-finite observed vector are NaN.
+
+    """
+    # Weighted cross-covariance H[i, j] = sum_k w_k * obs_k[i] * ref_k[j]
+    cross_cov = np.einsum(
+        "...ki,...kj,...k->...ij", observed, reference, weights
+    )
+
+    n = cross_cov.shape[-1]
+    valid = np.isfinite(cross_cov).all(axis=(-2, -1))
+    H = np.where(valid[..., None, None], cross_cov, 0.0)
+
+    U, _, Vt = np.linalg.svd(H)
+    V = np.swapaxes(Vt, -1, -2)
+    Ut = np.swapaxes(U, -1, -2)
+
+    # Flip the last singular direction where needed to avoid reflections
+    D = np.broadcast_to(np.eye(n), H.shape).copy()
+    D[..., -1, -1] = np.sign(np.linalg.det(V @ Ut))
+
+    R = V @ D @ Ut
+    R[~valid] = np.nan
+    return R
+
+
+def apply_rigid_transform(
+    data: xr.DataArray,
+    *,
+    translation: xr.DataArray | None,
+    rotation: xr.DataArray | None,
+    inverse: bool = False,
+) -> xr.DataArray:
+    """Apply ``rotation @ (data - translation)``, or its inverse.
+
+    Pass ``translation=None`` to only rotate (e.g. for velocities), or
+    ``rotation=None`` to only translate. At least one must be given.
+
+    Parameters
     ----------
-    centroid_ : xarray.DataArray or None
-        The fitted per-frame, per-individual centroid position. Set by
-        :meth:`fit`; ``None`` before fitting.
-    rotation_ : xarray.DataArray or None
-        Object-dtype array of :class:`scipy.spatial.transform.Rotation`,
-        one per frame/individual. Set by :meth:`fit`; ``None`` before
-        fitting.
+    data
+        Data with a ``space`` dimension (``["x", "y"]`` or
+        ``["x", "y", "z"]``), e.g. position or velocity.
+    translation
+        Origin to subtract, with dims ``(..., space)``, as returned by
+        :func:`compute_egocentric_transform`.
+    rotation
+        Rotation matrices with dims ``(..., space_rot, space)``, as
+        returned by :func:`compute_egocentric_transform`.
+    inverse
+        If True, apply the inverse transform
+        ``rotation.T @ data + translation``, mapping egocentric coordinates
+        back to world coordinates.
+
+    Returns
+    -------
+    xarray.DataArray
+        The transformed data, with the same dims and coords as ``data``.
 
     Raises
     ------
     ValueError
-        If ``keypoints_to_align``, ``align_to_vectors``, and
-        ``alignment_weights`` do not all have the same length.
+        If neither ``translation`` nor ``rotation`` is given, or their
+        spatial coordinates do not match those of ``data``.
+
+    See Also
+    --------
+    compute_egocentric_transform : Compute ``translation`` and ``rotation``.
 
     Notes
     -----
-    This class borrows its ``fit``/``align``/``inverse_align`` structure from
-    the scikit-learn transformer convention (``fit``/``transform``/
-    ``inverse_transform``), see :class:`EgocentricAligner2d`
+    ``translation`` and ``rotation`` are reindexed onto the coordinates of
+    ``data`` before being applied. Entries of ``data`` with no matching
+    transform (e.g. frames missing from the transform) are therefore NaN
+    in the output. NaNs in the transform itself (e.g. frames where the
+    rotation could not be estimated) also propagate to the output.
 
-    Both ``align_to_vectors`` and the observed per-frame keypoint vectors
-    (centred on the centroid) are normalized to unit length internally
-    before the rotation fit, so only their *directions* - not their
-    magnitudes - influence the estimated rotation. Relative importance
-    between keypoints is controlled solely via ``alignment_weights``.
+    Examples
+    --------
+    Rotate velocities into the egocentric frame (no translation):
+
+    >>> from movement.kinematics import compute_velocity
+    >>> ego_velocity = apply_rigid_transform(
+    ...     compute_velocity(ds["position"]),
+    ...     translation=None,
+    ...     rotation=rotation,
+    ... )
+
+    Map egocentric positions back to world coordinates:
+
+    >>> world = apply_rigid_transform(
+    ...     ego, translation=origin, rotation=rotation, inverse=True
+    ... )
 
     """
-
-    def __init__(
-        self,
-        keypoints_to_align: list[str],
-        align_to_vectors: list[tuple[float, float, float]],
-        alignment_weights: list[float] | None = None,
-        keypoint_to_center: str | None = None,
-    ):
-        """Create a new instance and check alignment vector parameters."""
-        n_alignment_vectors = len(keypoints_to_align)
-
-        if n_alignment_vectors == 0:
-            raise ValueError(
-                "`keypoints_to_align` must have at least length one."
-            )
-
-        elif n_alignment_vectors == 1:
-            logger.warning(
-                "At least two (non-collinear) keypoints are needed to "
-                "fully determine the rotation; with only one, the "
-                "rotation about that axis, defined by that keypoint, "
-                "is left undetermined"
-            )
-
-        if alignment_weights is None:
-            alignment_weights = [1.0] * n_alignment_vectors
-
-        if (
-            len(align_to_vectors) != n_alignment_vectors
-            or len(alignment_weights) != n_alignment_vectors
-        ):
-            raise ValueError(
-                "`keypoints_to_align`, `align_to_vectors`, and "
-                "`alignment_weights` must all have the same length."
-            )
-
-        self.keypoints_to_align = keypoints_to_align
-
-        self.align_to_vectors = np.asarray(align_to_vectors)
-        norms = np.linalg.norm(self.align_to_vectors, axis=1, keepdims=True)
-        self.align_to_vectors = self.align_to_vectors / norms
-
-        self.alignment_weights = np.asarray(alignment_weights)
-        self.keypoint_to_center = keypoint_to_center
-
-        self.centroid_: xr.DataArray | None = None
-        self.rotation_: xr.DataArray | None = (
-            None  # object-dtype array of Rotation
+    if translation is None and rotation is None:
+        raise ValueError(
+            "At least one of translation or rotation must be given."
         )
 
-    def fit(self, position: xr.DataArray) -> "EgocentricAligner3d":
-        """Compute the egocentric centroid and rotation for each frame.
+    validate_dims_coords(data, {"space": ["x", "y"]})
+    space_coord = data.coords["space"].values.tolist()
+    space_dims = {"space", "space_rot"}
 
-        Parameters
-        ----------
-        position : xarray.DataArray
-            Position data with dims including ``space`` (with coordinates
-            ``"x"``, ``"y"``, ``"z"``) and ``keypoint``.
+    def _reindex_like_data(transform: xr.DataArray) -> xr.DataArray:
+        """Reindex shared non-spatial dims to ``data``, filling with NaN."""
+        indexers = {
+            dim: data.indexes[dim]
+            for dim in transform.dims
+            if dim in data.indexes and dim not in space_dims
+        }
+        return transform.reindex(indexers)
 
-        Returns
-        -------
-        EgocentricAligner3d
-            self, with :attr:`centroid_` and :attr:`rotation_` populated.
+    # The spatial dims are reindexed only to fix their order. They must
+    # carry the same labels as ``data`` (in any order): a missing label
+    # would otherwise silently fill the output with NaN.
+    if translation is not None:
+        validate_dims_coords(
+            translation, {"space": space_coord}, exact_coords=True
+        )
+        translation = _reindex_like_data(translation).reindex(
+            space=space_coord
+        )
 
-        Raises
-        ------
-        ValueError
-            If ``position`` is missing the expected ``space`` coordinates,
-            or any of ``keypoints_to_align`` is not among its keypoints.
-
-        """
-        validate_dims_coords(position, {"space": ["x", "y", "z"]})
-        validate_dims_coords(position, {"keypoint": self.keypoints_to_align})
-
-        if self.keypoint_to_center is None:
-            self.centroid_ = position.mean(dim="keypoint")
-        else:
-            self.centroid_ = position.sel(keypoint=self.keypoint_to_center)
-
-        centered_positions = position - self.centroid_
-
-        centered_positions_unit_vecs = convert_to_unit(centered_positions)
-
-        def estimate_rot_3d(v, ref_v):
-            rot, _ = Rotation.align_vectors(
-                ref_v, v.T, weights=self.alignment_weights
+    if rotation is not None:
+        validate_dims_coords(
+            rotation,
+            {"space_rot": space_coord, "space": space_coord},
+            exact_coords=True,
+        )
+        rotation = _reindex_like_data(rotation).reindex(
+            space=space_coord, space_rot=space_coord
+        )
+        if inverse:
+            # Transpose the matrices by swapping the two spatial dims
+            rotation = rotation.rename(space="_space_tmp").rename(
+                space_rot="space", _space_tmp="space_rot"
             )
-            return rot
 
-        self.rotation_ = xr.apply_ufunc(
-            partial(estimate_rot_3d, ref_v=self.align_to_vectors),
-            centered_positions_unit_vecs.sel(keypoint=self.keypoints_to_align),
-            input_core_dims=[["space", "keypoint"]],
-            output_core_dims=[[]],
-            vectorize=True,
-            output_dtypes=[Rotation],
+    result = data
+    if translation is not None and not inverse:
+        result = result - translation
+    if rotation is not None:
+        result = xr.dot(rotation, result, dim="space").rename(
+            space_rot="space"
         )
-        return self
+    if translation is not None and inverse:
+        result = result + translation
 
-    def align(self, position: xr.DataArray) -> xr.DataArray:
-        """Transform position data from world to egocentric coordinates.
+    result = result.transpose(*data.dims, ...)
+    result.attrs = data.attrs.copy()
+    return result
 
-        Parameters
-        ----------
-        position : xarray.DataArray
-            Position data with a ``space`` dimension, sharing frame/
-            individual coordinates with the data used in :meth:`fit`.
 
-        Returns
-        -------
-        xarray.DataArray
-            ``position`` re-centred on the fitted centroid and rotated so
-            that ``keypoints_to_align`` best match ``align_to_vectors``.
-            Same dims/shape as the input.
+@log_to_attrs
+def to_egocentric_2d(
+    position: xr.DataArray,
+    *,
+    origin: Hashable | None = None,
+    front: Hashable,
+    axis: Axis2D = "+x",
+) -> xr.DataArray:
+    """Transform 2D positions so that ``front`` points along ``axis``.
 
-        Raises
-        ------
-        RuntimeError
-            If called before :meth:`fit`.
+    Shortcut for :func:`compute_egocentric_transform` with
+    ``axis_points={axis: front}``, followed by
+    :func:`apply_rigid_transform`.
 
-        """
-        self._check_is_fitted()
-        assert self.centroid_ is not None
-        assert self.rotation_ is not None
+    Parameters
+    ----------
+    position
+        2D position data with dims including ``space`` (with coordinates
+        ``["x", "y"]``) and ``keypoint``.
+    origin
+        Name of the keypoint used as the origin of the egocentric frame.
+        If ``None`` (default), the centroid of all keypoints is used.
+    front
+        Name of the keypoint defining the heading direction.
+    axis
+        Egocentric axis that ``front`` is rotated onto: one of ``"+x"``
+        (default), ``"-x"``, ``"+y"`` or ``"-y"``.
 
-        validate_dims_coords(position, {"space": ["x", "y", "z"]})
+    Returns
+    -------
+    xarray.DataArray
+        ``position`` in egocentric coordinates: ``origin`` at (0, 0) and
+        ``front`` on the given ``axis``. Frames where ``origin`` or
+        ``front`` is NaN are NaN.
 
-        # Center
-        centered_positions = position - self.centroid_
+    Examples
+    --------
+    >>> from movement.transforms import to_egocentric_2d
+    >>> ego = to_egocentric_2d(
+    ...     ds["position"], origin="tail_base", front="snout"
+    ... )
 
-        # Apply rotation
-        def apply_rot(v, rot):
-            return rot.apply(v)
+    Make the animal face "up" (along +y) instead:
 
-        aligned = xr.apply_ufunc(
-            apply_rot,
-            centered_positions,
-            self.rotation_,
-            input_core_dims=[["space"], []],
-            output_core_dims=[["space"]],
-            vectorize=True,
-        )
+    >>> ego = to_egocentric_2d(
+    ...     ds["position"], origin="tail_base", front="snout", axis="+y"
+    ... )
 
-        # Clean-up and transpose to original order
-        aligned = aligned.transpose(*position.dims)
+    """
+    validate_dims_coords(position, {"space": ["x", "y"]}, exact_coords=True)
 
-        return aligned
-
-    def inverse_align(self, position: xr.DataArray) -> xr.DataArray:
-        """Transform position data from egocentric back to world coordinates.
-
-        Applies the inverse of :meth:`align` — the inverse of the fitted
-        rotation followed by adding back the fitted centroid.
-
-        Parameters
-        ----------
-        position : xarray.DataArray
-            Position data in the egocentric frame produced by :meth:`align`.
-
-        Returns
-        -------
-        xarray.DataArray
-            ``position`` mapped back into world coordinates. Same dims/
-            shape as the input.
-
-        Raises
-        ------
-        RuntimeError
-            If called before :meth:`fit`.
-
-        """
-        self._check_is_fitted()
-        assert self.centroid_ is not None
-        assert self.rotation_ is not None
-
-        validate_dims_coords(position, {"space": ["x", "y", "z"]})
-
-        # Apply inverse rotation
-        def apply_inv_rot(v, rot):
-            return rot.inv().apply(v)
-
-        inverse_rotated = xr.apply_ufunc(
-            apply_inv_rot,
-            position,
-            self.rotation_,
-            input_core_dims=[["space"], []],
-            output_core_dims=[["space"]],
-            vectorize=True,
-        )
-
-        # Clean-up and transpose to original order
-        inverse_rotated = inverse_rotated.transpose(*position.dims)
-
-        # Undo centering
-        inverse_aligned = inverse_rotated + self.centroid_
-
-        return inverse_aligned
-
-    def _check_is_fitted(self):
-        if self.rotation_ is None or self.centroid_ is None:
-            raise RuntimeError(
-                "Call `.fit(position)` before using the aligner."
-            )
+    ego_origin, rotation = compute_egocentric_transform(
+        position, origin=origin, axis_points={axis: front}
+    )
+    return apply_rigid_transform(
+        position, translation=ego_origin, rotation=rotation
+    )
