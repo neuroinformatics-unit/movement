@@ -700,7 +700,7 @@ and is structured as follows:
 - {mod}`movement.napari.layer_styles`: dataclasses that encapsulate visual
   properties for each layer type.
 - {mod}`movement.napari.convert`: functions for converting `movement`
-  datasets into the NumPy arrays and properties DataFrames
+  datasets into the NumPy arrays and features DataFrames
   that `napari` layer constructors expect.
 
 If your changes affect how the GUI looks, remember to also
