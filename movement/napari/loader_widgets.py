@@ -217,11 +217,11 @@ class DataLoader(QWidget):
         if self.fps is not None:
             self.fps_spinbox.setValue(self.fps)
 
-        # Set property to color points, tracks and boxes by
-        self._set_common_color_property()
+        # Set feature to color points, tracks and boxes by
+        self._set_common_color_feature()
 
-        # Set text property for points layer
-        self._set_text_property()
+        # Set feature to display as text on the points layer
+        self._set_text_feature()
 
         # Add the data as a points and a tracks layers,
         # and a boxes layer if the dataset is a bounding boxes one
@@ -244,34 +244,34 @@ class DataLoader(QWidget):
         # This is used to reconstruct a dataset on save
         self.features["position_is_nan"] = ~self.data_not_nan
 
-    def _set_common_color_property(self):
-        """Set the color property for the Points and Tracks layers.
+    def _set_common_color_feature(self):
+        """Set the color feature for the Points and Tracks layers.
 
-        The color property is set to "individual" by default,
+        The color feature is set to "individual" by default,
         If the dataset contains only one individual and "keypoint"
-        is defined as a property, the color property is set to "keypoint".
+        is defined as a feature, the color feature is set to "keypoint".
         """
-        color_property = "individual"
+        color_feature = "individual"
         n_individuals = len(self.features["individual"].unique())
         if n_individuals == 1 and "keypoint" in self.features:
-            color_property = "keypoint"
-        self.color_property = color_property
+            color_feature = "keypoint"
+        self.color_feature = color_feature
 
-        # Factorize the color property in the dataframe
+        # Factorize the color feature in the dataframe
         # (required for Tracks and Shapes layer)
-        codes, _ = pd.factorize(self.features[self.color_property])
-        self.color_property_factorized = self.color_property + "_factorized"
-        self.features[self.color_property_factorized] = codes
+        codes, _ = pd.factorize(self.features[self.color_feature])
+        self.color_feature_factorized = self.color_feature + "_factorized"
+        self.features[self.color_feature_factorized] = codes
 
-    def _set_text_property(self):
-        """Set the text property for the Points layer."""
-        text_property = "individual"
+    def _set_text_feature(self):
+        """Set the feature to display as text on the Points layer."""
+        text_feature = "individual"
         if (
             "keypoint" in self.features
             and len(self.features["keypoint"].unique()) > 1
         ):
-            text_property = "keypoint"
-        self.text_property = text_property
+            text_feature = "keypoint"
+        self.text_feature = text_feature
 
     def _set_initial_state(self):
         """Set slider at first frame and last points layer as active."""
@@ -289,10 +289,10 @@ class DataLoader(QWidget):
         """Add the tracked data to the viewer as a Points layer."""
         # Define style for points layer
         points_style = PointsStyle(name=f"points: {self.file_name}")
-        points_style.set_text_by(property=self.text_property)
+        points_style.set_text_by(feature=self.text_feature)
         points_style.set_color_by(
-            property=self.color_property,
-            properties_df=self.features,
+            feature=self.color_feature,
+            features_df=self.features,
         )
 
         points_features = drop_internal_features(self.features)
@@ -325,7 +325,7 @@ class DataLoader(QWidget):
             self.points_layer.events.edits_reset.connect(update_range)
         self.points_layer.editable = frame_axis_is_sliced(self.viewer)
 
-        # If the loaded dataset already has an `edited` property
+        # If the loaded dataset already has an `edited` feature
         # mark those points with the edited symbol.
         set_point_symbol_by_edited(self.points_layer)
 
@@ -343,7 +343,7 @@ class DataLoader(QWidget):
             # It also affects the head_length slider.
         )
 
-        tracks_style.set_color_by(property=self.color_property_factorized)
+        tracks_style.set_color_by(feature=self.color_feature_factorized)
 
         # Add data as a tracks layer
         self.tracks_layer = self.viewer.add_tracks(
@@ -362,16 +362,16 @@ class DataLoader(QWidget):
         bboxes_style = BoxesStyle(
             name=f"boxes: {self.file_name}",
         )
-        bboxes_style.set_text_by(property=self.text_property)
+        bboxes_style.set_text_by(feature=self.text_feature)
         bboxes_style.set_color_by(
-            property=self.color_property,
-            properties_df=self.features,
+            feature=self.color_feature,
+            features_df=self.features,
         )
 
-        # Cast color_property_factorized to object dtype, to make napari treat
+        # Cast color_feature_factorized to object dtype, to make napari treat
         # it as categorical and avoid "looks like categorical data" warning.
         features = self.features.iloc[self.data_not_nan, :].astype(
-            {self.color_property_factorized: object}
+            {self.color_feature_factorized: object}
         )
         self.bboxes_layer = self.viewer.add_shapes(
             self.data_bboxes[self.data_not_nan, :, 1:],

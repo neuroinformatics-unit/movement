@@ -383,9 +383,9 @@ def test_on_load_clicked_with_valid_file_path(
         assert data_loader_widget.data_bboxes is None
 
     # Check the style attributes are set
-    assert data_loader_widget.color_property is not None
-    assert data_loader_widget.color_property_factorized is not None
-    assert data_loader_widget.text_property is not None
+    assert data_loader_widget.color_feature is not None
+    assert data_loader_widget.color_feature_factorized is not None
+    assert data_loader_widget.text_feature is not None
 
     # Check that a Points layer was added to the viewer
     points_layer = viewer.layers[0]
@@ -851,7 +851,7 @@ def test_empty_layer_excluded_from_frame_slider_update(
 @pytest.mark.parametrize(
     (
         "filename, source_software, "
-        "expected_text_property, expected_color_property"
+        "expected_text_feature, expected_color_feature"
     ),
     [
         (
@@ -890,13 +890,13 @@ def test_add_points_and_tracks_layer_style(
     filename,
     source_software,
     make_napari_viewer_proxy,
-    expected_text_property,
-    expected_color_property,
+    expected_text_feature,
+    expected_color_feature,
     caplog,
 ):
     """Test that the data is loaded as a Points, Tracks, and
     (if applicable) Shapes layer with the markers/edges and text
-    following the expected properties.
+    following the expected features.
     """
     # Instantiate the napari viewer and the data loader widget
     viewer = make_napari_viewer_proxy()
@@ -918,46 +918,46 @@ def test_add_points_and_tracks_layer_style(
     if source_software == "VIA-tracks":
         bboxes_layer = viewer.layers[2]
 
-    # Check that _factorized columns are excluded from Points layer properties
+    # Check that _factorized columns are excluded from Points layer features
     # (these are internal and should not appear in tooltips)
     points_feature_cols = list(points_layer.features.keys())
     assert not any(col.endswith("_factorized") for col in points_feature_cols)
 
-    # Check that _factorized column is present in Tracks layer properties
+    # Check that _factorized column is present in Tracks layer features
     # (needed for coloring)
     tracks_feature_cols = list(tracks_layer.features.keys())
     assert any(col.endswith("_factorized") for col in tracks_feature_cols)
 
-    # Check the text follows the expected property
-    assert points_layer.text.string.feature == expected_text_property
+    # Check the text follows the expected feature
+    assert points_layer.text.string.feature == expected_text_feature
     if source_software == "VIA-tracks":
-        assert bboxes_layer.text.string.feature == expected_text_property
+        assert bboxes_layer.text.string.feature == expected_text_feature
 
     # Check the color of the point markers and shape edges follows
-    # the expected property (we check there are as many unique colors
-    # as there are unique values in the expected property)
+    # the expected feature (we check there are as many unique colors
+    # as there are unique values in the expected feature)
     points_layer_colormap_sorted = np.unique(points_layer.face_color, axis=0)
     assert (
         points_layer_colormap_sorted.shape[0]
-        == np.unique(points_layer.features[expected_color_property]).shape[0]
+        == np.unique(points_layer.features[expected_color_feature]).shape[0]
     )
     if source_software == "VIA-tracks":
         bboxes_layer_colormap_sorted = np.unique(
             bboxes_layer.edge_color, axis=0
         )
         n_colors_in_colormap = bboxes_layer_colormap_sorted.shape[0]
-        n_values_in_properties = np.unique(
-            bboxes_layer.features[expected_color_property + "_factorized"]
+        n_values_in_features = np.unique(
+            bboxes_layer.features[expected_color_feature + "_factorized"]
         ).shape[0]
-        assert n_colors_in_colormap == n_values_in_properties
+        assert n_colors_in_colormap == n_values_in_features
 
-    # Check the color of the text follows the expected property
-    assert points_layer.text.color.feature == expected_color_property
+    # Check the color of the text follows the expected feature
+    assert points_layer.text.color.feature == expected_color_feature
     if source_software == "VIA-tracks":
-        assert bboxes_layer.text.color.feature == expected_color_property
+        assert bboxes_layer.text.color.feature == expected_color_feature
 
-    # Check the color of the tracks follows the expected property
-    assert tracks_layer.color_by == expected_color_property + "_factorized"
+    # Check the color of the tracks follows the expected feature
+    assert tracks_layer.color_by == expected_color_feature + "_factorized"
 
     # Check the colormap for markers, text and tracks is the same
     # name
@@ -996,10 +996,10 @@ def test_boxes_layer_edge_colors_are_categorical(
 ):
     """Test that box edges are coloured categorically, without warnings.
 
-    Regression test: napari guesses the colour mode of an integer
-    ``edge_color`` property, so box edges were categorical (with a
+    Regression test: napari guesses the colour mode of the integer
+    feature used for ``edge_color``, so box edges were categorical (with a
     warning) below 16 individuals and continuous otherwise. Casting the
-    property to object dtype makes napari always treat it as
+    feature to object dtype makes napari always treat it as
     categorical, so box edges use the colour cycle and match each
     individual's points.
     """
@@ -1031,11 +1031,11 @@ def test_boxes_layer_edge_colors_are_categorical(
     assert edge_color_by_id == face_color_by_id
 
 
-def test_set_point_symbol_by_edited_no_edited_property_is_noop(
+def test_set_point_symbol_by_edited_no_edited_feature_is_noop(
     valid_poses_path_and_ds, loaded_data_loader
 ):
     """Test that ``_set_point_symbol_by_edited`` leaves symbols unchanged
-    when the layer has no ``edited`` property yet (nothing dragged so far).
+    when the layer has no ``edited`` feature yet (nothing dragged so far).
     """
     filepath, ds = valid_poses_path_and_ds
     loader = loaded_data_loader(filepath, ds)
@@ -1049,7 +1049,7 @@ def test_set_point_symbol_by_edited_no_edited_property_is_noop(
 def test_on_points_data_changed_ignores_tracks_layer(
     valid_poses_path_and_ds, loaded_data_loader
 ):
-    """Test that the callback does not modify a layer's properties
+    """Test that the callback does not modify a layer's features
     when the data change occurs on a non-Points layer.
 
     Verifies that `on_points_data_changed` returns early
@@ -1076,7 +1076,7 @@ def test_on_points_data_changed_ignores_tracks_layer(
 
     on_points_data_changed(mock_event)
 
-    # Check tracks layer properties are unchanged
+    # Check tracks layer features are unchanged
     np.testing.assert_array_equal(
         tracks_layer.features["confidence"],
         original_tracks_confidence,
@@ -1169,7 +1169,7 @@ def test_on_points_data_changed_preserves_tracks_color_by(
     the layer's features to empty, which transiently invalidates
     ``color_by`` and triggers a spurious "Previous color_by key ...
     not present in features" warning. ``set_tracks_layer_data``
-    restores ``color_by`` and the ``*_factorized`` property right after,
+    restores ``color_by`` and the ``*_factorized`` feature right after,
     so both should be unchanged once a drag completes.
     """
     filepath, ds = valid_poses_path_and_ds
@@ -1318,7 +1318,7 @@ def test_update_points_layers_editable_toggles_with_axis_order(
 def test_on_points_data_changed_second_drag_extends_edited(
     valid_poses_path_and_ds, loaded_data_loader
 ):
-    """Test that a second, multi-point drag extends the ``edited`` property.
+    """Test that a second, multi-point drag extends the ``edited`` feature.
 
     The first drag creates the ``edited`` column. The second drag moves
     two points at once, as napari does for a multi-point selection,
