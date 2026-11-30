@@ -324,12 +324,12 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
     # dropping the track_id column
     napari_points = napari_tracks[valid_point_mask, 1:]
     # napari layer features are a DataFrame with one row per live point
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
+    features = properties_with_nan.iloc[valid_point_mask].reset_index(
         drop=True
     )
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, properties, properties_with_nan, attrs=ds.attrs
+        napari_points, features, properties_with_nan, attrs=ds.attrs
     )
 
     xr.testing.assert_equal(
@@ -384,7 +384,7 @@ def test_napari_layers_to_ds(
     features_before = loader.points_layer.features.copy()
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.features,
+        features=loader.points_layer.features,
         properties_with_nans=loader.properties,
         attrs=ds_loaded.attrs,
     )
@@ -405,7 +405,7 @@ def test_napari_layers_to_ds_bboxes_not_implemented():
     ):
         napari_layers_to_ds(
             points_as_napari=np.empty((0, 3)),
-            properties=pd.DataFrame({"individual": []}),
+            features=pd.DataFrame({"individual": []}),
             properties_with_nans=pd.DataFrame(),
         )
 
@@ -474,7 +474,7 @@ def test_edited_pose_napari_layers(
 
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.features,
+        features=loader.points_layer.features,
         properties_with_nans=loader.properties,
         attrs=ds_loaded.attrs,
     )
@@ -537,7 +537,7 @@ def test_dragged_point_round_trip(
 
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.features,
+        features=loader.points_layer.features,
         properties_with_nans=loader.properties,
         attrs=ds_loaded.attrs,
     )
@@ -553,12 +553,12 @@ def test_dragged_point_round_trip(
     properties_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
     # napari layer features are a DataFrame with one row per live point
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
+    features = properties_with_nan.iloc[valid_point_mask].reset_index(
         drop=True
     )
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, properties, properties_with_nan, attrs=ds.attrs
+        napari_points, features, properties_with_nan, attrs=ds.attrs
     )
 
     assert reconstructed_ds["edited"].dtype == bool
@@ -586,14 +586,14 @@ def test_removed_point_round_trip(
             nan_location
         )
     loader = loaded_data_loader(filepath, ds_loaded)
-    points, properties = _remove_points(
+    points, features = _remove_points(
         loader,
         {"time": [2], "individual": ["id_0"], "keypoint": ["centroid"]},
     )
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
+        features=features,
         properties_with_nans=loader.properties,
         attrs=ds_loaded.attrs,
     )
@@ -606,12 +606,12 @@ def test_removed_point_round_trip(
     properties_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
     # napari layer features are a DataFrame with one row per live point
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
+    features = properties_with_nan.iloc[valid_point_mask].reset_index(
         drop=True
     )
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, properties, properties_with_nan, attrs=ds.attrs
+        napari_points, features, properties_with_nan, attrs=ds.attrs
     )
 
     xr.testing.assert_equal(reconstructed_ds, ds)
@@ -644,8 +644,8 @@ def _remove_points(loader, target):
     keep_mask = ~remove_mask
     points = loader.points_layer.data[keep_mask]
     # napari resets the features index when points are removed
-    properties = live_features[keep_mask].reset_index(drop=True)
-    return points, properties
+    features = live_features[keep_mask].reset_index(drop=True)
+    return points, features
 
 
 @pytest.mark.parametrize(
@@ -700,11 +700,11 @@ def test_removed_pose_napari_layers_restores_nans(
         )
     loader = loaded_data_loader(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
+        features=features,
         properties_with_nans=loader.properties,
         attrs=ds_expected.attrs,
     )
@@ -770,11 +770,11 @@ def test_removed_point_marked_edited(
         "keypoint": ["centroid"],
     }
     target = _target_points_to_remove(removed_point, ds_expected)
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
+        features=features,
         properties_with_nans=loader.properties,
         attrs=ds_expected.attrs,
     )
@@ -826,15 +826,15 @@ def test_removed_pose_napari_layers_drops_empty_coord(
     filepath, ds_expected = valid_poses_path_and_ds
     loader = loaded_data_loader(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
+        features=features,
         properties_with_nans=loader.properties,
         attrs=ds_expected.attrs,
     )
-    # No point was ever dragged, so the live properties never gained an
+    # No point was ever dragged, so the live features never gained an
     # `edited` key: deletion alone does not add the variable.
     assert "edited" not in ds
 
@@ -876,14 +876,14 @@ def test_removed_pose_napari_layers_empty_ds(
     target = _target_points_to_remove(
         {"time": "all", "individual": "all", "keypoint": "all"}, ds_expected
     )
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     with pytest.raises(
         ValueError, match="No points found in the napari layer"
     ):
         napari_layers_to_ds(
             points_as_napari=points,
-            properties=properties,
+            features=features,
             properties_with_nans=loader.properties,
             attrs=ds_expected.attrs,
         )
@@ -912,7 +912,7 @@ def test_never_detected_keypoint_dropped_on_round_trip(
     # No edits: hand the live layers straight back.
     ds_out = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.features,
+        features=loader.points_layer.features,
         properties_with_nans=loader.properties,
         attrs=ds_in.attrs,
     )
