@@ -32,13 +32,13 @@ from movement.napari.layer_styles import BoxesStyle, PointsStyle, TracksStyle
 from movement.napari.layer_wiring import (
     DATASET_ATTRS_KEY,
     MAX_FRAME_IDX_KEY,
+    POINTS_FEATURES_KEY,
     POINTS_LAYER_KEY,
     POINTS_POSITION_KEY,
-    POINTS_PROPERTIES_KEY,
     TRACKS_LAYER_KEY,
     add_edits_reset_event,
     connect_viewer_callbacks,
-    drop_internal_properties,
+    drop_internal_features,
     frame_axis_is_sliced,
     on_points_data_changed,
     set_point_symbol_by_edited,
@@ -236,13 +236,13 @@ class DataLoader(QWidget):
     def _format_data_for_layers(self, ds: xr.Dataset) -> None:
         """Extract data required for the creation of the napari layers."""
         # Convert to napari arrays
-        self.data, self.data_bboxes, self.properties = ds_to_napari_layers(ds)
+        self.data, self.data_bboxes, self.features = ds_to_napari_layers(ds)
         self.ds_attrs = ds.attrs
         # Find rows that do not contain NaN values
         self.data_not_nan = ~np.any(np.isnan(self.data), axis=1)
-        # Record which points had a NaN position originally as a property
+        # Record which points had a NaN position originally as a feature
         # This is used to reconstruct a dataset on save
-        self.properties["position_is_nan"] = ~self.data_not_nan
+        self.features["position_is_nan"] = ~self.data_not_nan
 
     def _set_common_color_property(self):
         """Set the color property for the Points and Tracks layers.
@@ -252,23 +252,23 @@ class DataLoader(QWidget):
         is defined as a property, the color property is set to "keypoint".
         """
         color_property = "individual"
-        n_individuals = len(self.properties["individual"].unique())
-        if n_individuals == 1 and "keypoint" in self.properties:
+        n_individuals = len(self.features["individual"].unique())
+        if n_individuals == 1 and "keypoint" in self.features:
             color_property = "keypoint"
         self.color_property = color_property
 
         # Factorize the color property in the dataframe
         # (required for Tracks and Shapes layer)
-        codes, _ = pd.factorize(self.properties[self.color_property])
+        codes, _ = pd.factorize(self.features[self.color_property])
         self.color_property_factorized = self.color_property + "_factorized"
-        self.properties[self.color_property_factorized] = codes
+        self.features[self.color_property_factorized] = codes
 
     def _set_text_property(self):
         """Set the text property for the Points layer."""
         text_property = "individual"
         if (
-            "keypoint" in self.properties
-            and len(self.properties["keypoint"].unique()) > 1
+            "keypoint" in self.features
+            and len(self.features["keypoint"].unique()) > 1
         ):
             text_property = "keypoint"
         self.text_property = text_property
@@ -292,14 +292,14 @@ class DataLoader(QWidget):
         points_style.set_text_by(property=self.text_property)
         points_style.set_color_by(
             property=self.color_property,
-            properties_df=self.properties,
+            properties_df=self.features,
         )
 
-        points_properties = drop_internal_properties(self.properties)
+        points_features = drop_internal_features(self.features)
         metadata = {
             MAX_FRAME_IDX_KEY: max(self.data[:, 1]),
             POINTS_LAYER_KEY: True,
-            POINTS_PROPERTIES_KEY: self.properties,
+            POINTS_FEATURES_KEY: self.features,
             DATASET_ATTRS_KEY: self.ds_attrs,
         }
         # Keep the loaded positions so edits can be reset (poses only)
@@ -307,7 +307,7 @@ class DataLoader(QWidget):
             metadata[POINTS_POSITION_KEY] = self.data
         self.points_layer = Points(
             self.data[self.data_not_nan, 1:],
-            properties=points_properties.iloc[self.data_not_nan, :],
+            features=points_features.iloc[self.data_not_nan, :],
             metadata=metadata,
             **points_style.as_kwargs(),
         )
@@ -348,7 +348,7 @@ class DataLoader(QWidget):
         # Add data as a tracks layer
         self.tracks_layer = self.viewer.add_tracks(
             self.data[self.data_not_nan, :],
-            properties=self.properties.iloc[self.data_not_nan, :],
+            features=self.features.iloc[self.data_not_nan, :],
             metadata={MAX_FRAME_IDX_KEY: max(self.data[:, 1])},
             **tracks_style.as_kwargs(),
         )
@@ -365,17 +365,17 @@ class DataLoader(QWidget):
         bboxes_style.set_text_by(property=self.text_property)
         bboxes_style.set_color_by(
             property=self.color_property,
-            properties_df=self.properties,
+            properties_df=self.features,
         )
 
         # Cast color_property_factorized to object dtype, to make napari treat
         # it as categorical and avoid "looks like categorical data" warning.
-        properties = self.properties.iloc[self.data_not_nan, :].astype(
+        features = self.features.iloc[self.data_not_nan, :].astype(
             {self.color_property_factorized: object}
         )
         self.bboxes_layer = self.viewer.add_shapes(
             self.data_bboxes[self.data_not_nan, :, 1:],
-            properties=properties,
+            features=features,
             metadata={MAX_FRAME_IDX_KEY: max(self.data_bboxes[:, 0, 1])},
             **bboxes_style.as_kwargs(),
         )
@@ -385,7 +385,7 @@ class DataLoader(QWidget):
     def _enable_layer_tooltips():
         """Toggle on tooltip visibility for napari layers.
 
-        This nicely displays the layer properties as a tooltip
+        This nicely displays the layer features as a tooltip
         when hovering over the layer in the napari viewer.
         """
         settings = get_settings()

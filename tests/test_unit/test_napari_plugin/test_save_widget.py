@@ -8,8 +8,8 @@ from qtpy.QtWidgets import QPushButton
 
 from movement.napari.loader_widgets import (
     DATASET_ATTRS_KEY,
+    POINTS_FEATURES_KEY,
     POINTS_LAYER_KEY,
-    POINTS_PROPERTIES_KEY,
 )
 from movement.napari.save_widget import (
     DISABLED_TOOLTIP,
@@ -45,7 +45,7 @@ def test_save_button_enabled_for_valid_points_layer(data_saver_widget):
         name="points",
         metadata={
             POINTS_LAYER_KEY: True,
-            POINTS_PROPERTIES_KEY: None,
+            POINTS_FEATURES_KEY: None,
             DATASET_ATTRS_KEY: {},
         },
     )
@@ -65,7 +65,7 @@ def test_save_button_enabled_for_valid_points_layer(data_saver_widget):
         pytest.param(
             lambda v: v.add_points(
                 name="not from movement",
-                metadata={POINTS_PROPERTIES_KEY: None},
+                metadata={POINTS_FEATURES_KEY: None},
             ),
             id="points_with_properties_but_no_layer_key",
         ),
@@ -80,7 +80,7 @@ def test_save_button_disabled_for_invalid_layer(make_layer, data_saver_widget):
     keeps the save button disabled with the default tooltip.
 
     The ``points_with_properties_but_no_layer_key`` case guards against
-    treating the mere presence of ``POINTS_PROPERTIES_KEY`` (even if
+    treating the mere presence of ``POINTS_FEATURES_KEY`` (even if
     falsy/None) as a stand-in for "this layer was created by movement".
     """
     viewer = data_saver_widget.viewer
@@ -123,7 +123,7 @@ def test_save_clicked_cancelled_dialog(data_saver_widget, mocker):
         name="points",
         metadata={
             POINTS_LAYER_KEY: True,
-            POINTS_PROPERTIES_KEY: None,
+            POINTS_FEATURES_KEY: None,
             DATASET_ATTRS_KEY: {},
         },
     )
@@ -224,7 +224,7 @@ def test_close_event_disconnects_selection_signal(data_saver_widget):
         name="points",
         metadata={
             POINTS_LAYER_KEY: True,
-            POINTS_PROPERTIES_KEY: None,
+            POINTS_FEATURES_KEY: None,
             DATASET_ATTRS_KEY: {},
         },
     )

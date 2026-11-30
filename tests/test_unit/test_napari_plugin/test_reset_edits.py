@@ -38,7 +38,7 @@ def loaded_poses_layers():
         properties=props,
         metadata={
             wiring.POINTS_LAYER_KEY: True,
-            wiring.POINTS_PROPERTIES_KEY: loaded_props,
+            wiring.POINTS_FEATURES_KEY: loaded_props,
             wiring.POINTS_POSITION_KEY: data.copy(),
         },
     )
@@ -100,8 +100,8 @@ def test_reset_restores_deleted_points_and_keeps_other_edits(
 def test_reset_skips_missing_loaded_positions(loaded_poses_layers, frame):
     """An originally missing point must stay absent after reset."""
     points, tracks, original, props, viewer = loaded_poses_layers
-    loaded_props = points.metadata[wiring.POINTS_PROPERTIES_KEY]
-    points.metadata[wiring.POINTS_PROPERTIES_KEY] = pd.concat(
+    loaded_props = points.metadata[wiring.POINTS_FEATURES_KEY]
+    points.metadata[wiring.POINTS_FEATURES_KEY] = pd.concat(
         [loaded_props, loaded_props.iloc[[-1]].assign(position_is_nan=True)],
         ignore_index=True,
     )
@@ -184,8 +184,8 @@ def test_reset_inactive_pose_keeps_active_timeline(loaded_poses_layers, qtbot):
         properties={key: values.copy() for key, values in props.items()},
         metadata={
             wiring.POINTS_LAYER_KEY: True,
-            wiring.POINTS_PROPERTIES_KEY: points.metadata[
-                wiring.POINTS_PROPERTIES_KEY
+            wiring.POINTS_FEATURES_KEY: points.metadata[
+                wiring.POINTS_FEATURES_KEY
             ].copy(),
             wiring.POINTS_POSITION_KEY: original.copy(),
             wiring.MAX_FRAME_IDX_KEY: 1,
@@ -271,7 +271,7 @@ def test_loaded_state_roundtrip(
         return napari_layers_to_ds(
             points.data,
             points.features,
-            points.metadata[wiring.POINTS_PROPERTIES_KEY],
+            points.metadata[wiring.POINTS_FEATURES_KEY],
             points.metadata[wiring.DATASET_ATTRS_KEY],
         )
 
