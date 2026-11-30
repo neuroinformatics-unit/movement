@@ -396,13 +396,15 @@ class EditTimelineWidget(QWidget):
         # (frame, individual) pairs to draw as bars.
         features = self.active_layer.features
         moved_points = []
-        if "edited" in features and features["edited"].any():
+        if "edited" in features:
             edited = features["edited"].to_numpy(dtype=bool)
-            frames = self.active_layer.data[:, 0]
-            moved_points = [
-                (frames[idx], individuals[idx])
-                for idx in np.nonzero(edited)[0]
-            ]
+            moved_points = list(
+                zip(
+                    self.active_layer.data[edited, 0],
+                    individuals[edited],
+                    strict=True,
+                )
+            )
         all_points = moved_points + list(
             zip(removed_frames, removed_individuals, strict=True)
         )
