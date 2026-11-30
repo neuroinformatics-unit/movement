@@ -189,33 +189,33 @@ def sample_layer_data(rng):
 
 
 @pytest.fixture
-def sample_properties_with_factorized():
-    """Return a factory of properties dataframes with the specified property
-    column and a factorized version of the same property (with the suffix
-    "_factorized"). The maximum number of unique values for the property is 26.
+def sample_features_with_factorized():
+    """Return a factory of features dataframes with the specified feature
+    column and a factorized version of the same feature (with the suffix
+    "_factorized"). The maximum number of unique values for the feature is 26.
     """
 
-    def _sample_properties_with_factorized(property_name, n_unique_values):
-        """Return a properties dataframe with the specified property column,
+    def _sample_features_with_factorized(feature_name, n_unique_values):
+        """Return a features dataframe with the specified feature column,
         some string values assigned to it and a factorized version of the same
-        property (with the suffix "_factorized"). The maximum number of unique
+        feature (with the suffix "_factorized"). The maximum number of unique
         values is 26.
         """
         # Each unique value is repeated 3 times in the dataframe
         n_repeats = 3
 
-        list_unique_properties = list(string.ascii_uppercase[:n_unique_values])
-        properties_df = pd.DataFrame(
-            {property_name: list_unique_properties * n_repeats}
+        list_unique_features = list(string.ascii_uppercase[:n_unique_values])
+        features_df = pd.DataFrame(
+            {feature_name: list_unique_features * n_repeats}
         )
 
-        # Factorize the color property
-        codes, _ = pd.factorize(properties_df[property_name])
-        properties_df[property_name + "_factorized"] = codes
+        # Factorize the color feature
+        codes, _ = pd.factorize(features_df[feature_name])
+        features_df[feature_name + "_factorized"] = codes
 
-        return properties_df
+        return features_df
 
-    return _sample_properties_with_factorized
+    return _sample_features_with_factorized
 
 
 @pytest.fixture

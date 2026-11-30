@@ -47,50 +47,50 @@ class PointsStyle(LayerStyle):
 
     def set_color_by(
         self,
-        property: str,
-        properties_df: pd.DataFrame,
+        feature: str,
+        features_df: pd.DataFrame,
         cmap: str | None = None,
     ) -> None:
-        """Color markers and text by a column in the properties DataFrame.
+        """Color markers and text by a column in the features DataFrame.
 
         Parameters
         ----------
-        property
-            The column name in the properties DataFrame to color by.
-        properties_df
-            The properties DataFrame containing the data to color by.
-            It should contain the column specified in `property`.
+        feature
+            The column name in the features DataFrame to color by.
+        features_df
+            The features DataFrame containing the data to color by.
+            It should contain the column specified in `feature`.
         cmap
             The name of the colormap to use, otherwise use the face_colormap.
 
         """
-        # Set points and text to be colored by selected property
-        self.face_color = property
+        # Set points and text to be colored by selected feature
+        self.face_color = feature
         if "color" in self.text:
-            self.text["color"].update({"feature": property})
+            self.text["color"].update({"feature": feature})
         else:
-            self.text["color"] = {"feature": property}
+            self.text["color"] = {"feature": feature}
 
         # Get color cycle
         if cmap is None:
             cmap = self.face_colormap
-        n_colors = len(properties_df[property].unique())
+        n_colors = len(features_df[feature].unique())
         color_cycle = _sample_colormap(n_colors, cmap)
 
         # Set color cycle for points and text
         self.face_color_cycle = color_cycle
         self.text["color"].update({"colormap": color_cycle})
 
-    def set_text_by(self, property: str) -> None:
-        """Set the text property for the points layer.
+    def set_text_by(self, feature: str) -> None:
+        """Set the feature to display as text on the points layer.
 
         Parameters
         ----------
-        property
-            The column name in the properties DataFrame to use for text.
+        feature
+            The column name in the features DataFrame to use for text.
 
         """
-        self.text["string"] = property
+        self.text["string"] = feature
 
 
 @dataclass
@@ -104,20 +104,20 @@ class TracksStyle(LayerStyle):
     tail_length: int = 30  # frames
     tail_width: int = 2
 
-    def set_color_by(self, property: str, cmap: str | None = None) -> None:
-        """Color tracks by a column in the properties DataFrame.
+    def set_color_by(self, feature: str, cmap: str | None = None) -> None:
+        """Color tracks by a column in the features DataFrame.
 
         Parameters
         ----------
-        property
-            The column name in the properties DataFrame to color by.
+        feature
+            The column name in the features DataFrame to color by.
 
         cmap
             The name of the colormap to use. If not specified,
             DEFAULT_COLORMAP is used.
 
         """
-        self.color_by = property
+        self.color_by = feature
 
         # Overwrite colormap if specified
         if cmap is not None:
@@ -143,54 +143,54 @@ class BoxesStyle(LayerStyle):
 
     def set_color_by(
         self,
-        property: str,
-        properties_df: pd.DataFrame,
+        feature: str,
+        features_df: pd.DataFrame,
         cmap: str | None = None,
     ) -> None:
-        """Color boxes and text by chosen column in the properties DataFrame.
+        """Color boxes and text by chosen column in the features DataFrame.
 
         Parameters
         ----------
-        property
-            The column name in the properties DataFrame to color shape edges
+        feature
+            The column name in the features DataFrame to color shape edges
             and associated text by.
-        properties_df
-            The properties DataFrame containing the data for generating the
+        features_df
+            The features DataFrame containing the data for generating the
             colormap.
         cmap
             The name of the colormap to use, otherwise use the edge_colormap.
 
         Notes
         -----
-        The input property is expected to be a column in the properties
+        The input feature is expected to be a column in the features
         dataframe and it is used to define the color of the text. A factorized
-        version of the property ("<property>_factorized") is used to define the
-        edges color, and is also expected to be present in the properties
+        version of the feature ("<feature>_factorized") is used to define the
+        edges color, and is also expected to be present in the features
         dataframe.
 
         """
-        # Compute color cycle based on property
+        # Compute color cycle based on feature
         if cmap is None:
             cmap = self.edge_colormap
-        n_colors = len(properties_df[property].unique())
+        n_colors = len(features_df[feature].unique())
         color_cycle = _sample_colormap(n_colors, cmap)
 
         # Set color for edges and text
-        self.edge_color = property + "_factorized"
+        self.edge_color = feature + "_factorized"
         self.edge_color_cycle = color_cycle
-        self.text["color"] = {"feature": property}
+        self.text["color"] = {"feature": feature}
         self.text["color"].update({"colormap": color_cycle})
 
-    def set_text_by(self, property: str) -> None:
-        """Set the text property for the boxes layer.
+    def set_text_by(self, feature: str) -> None:
+        """Set the feature to display as text on the boxes layer.
 
         Parameters
         ----------
-        property
-            The column name in the properties DataFrame to use for text.
+        feature
+            The column name in the features DataFrame to use for text.
 
         """
-        self.text["string"] = property
+        self.text["string"] = feature
 
 
 @dataclass
