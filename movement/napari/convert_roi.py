@@ -226,7 +226,7 @@ def napari_shapes_layer_to_rois(
     ----------
     layer
         The ``napari`` Shapes layer to be converted. Names are read from
-        ``layer.properties["name"]`` when available. Missing or blank names
+        ``layer.features["name"]`` when available. Missing or blank names
         receive the default name defined by
         :class:`~movement.roi.BaseRegionOfInterest`.
 
@@ -268,7 +268,7 @@ def napari_shapes_layer_to_rois(
     https://gis.stackexchange.com/questions/243459/drawing-ellipse-with-shapely
 
     """
-    names = list(layer.properties.get("name", []))
+    names = list(layer.features.get("name", []))
     return [
         _napari_shape_to_roi(
             data,
