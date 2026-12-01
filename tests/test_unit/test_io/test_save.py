@@ -1,8 +1,9 @@
 from contextlib import nullcontext as does_not_raise
 
+import numpy as np
 import pytest
 
-from movement.io import save
+from movement.io import load_bboxes, load_dataset, load_poses, save
 
 
 class TestSaveDataset:
@@ -122,6 +123,24 @@ class TestSaveDataset:
             save.save_dataset(
                 valid_poses_dataset, file_path, target_software="movement"
             )
+
+    @pytest.mark.parametrize("loader", [load_poses, load_bboxes])
+    def test_save_netcdf_without_source_software(self, loader, tmp_path):
+        """Test that a dataset created with ``from_numpy`` without
+        ``source_software`` can be saved to netCDF and loaded back.
+        """
+        position = np.zeros((3, 2, 1, 1))
+        if loader is load_poses:
+            ds = loader.from_numpy(position, np.ones((3, 1, 1)))
+        else:
+            ds = loader.from_numpy(
+                position[:, :, 0], np.ones((3, 2, 1)), np.ones((3, 1))
+            )
+        assert "source_software" not in ds.attrs
+        file_path = tmp_path / "dataset.nc"
+        save.save_dataset(ds, file_path)
+        loaded = load_dataset(file_path, source_software="movement")
+        assert "source_software" not in loaded.attrs
 
     def test_save_netcdf_default_target_software(
         self, valid_poses_dataset, tmp_path
