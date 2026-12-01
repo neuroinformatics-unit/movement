@@ -76,9 +76,8 @@ class Helpers:
             if expected_file_path is not None
             else None
         )
-        assert dataset.source_software == expected_values.get(
-            "source_software"
-        )
+        source_software = getattr(dataset, "source_software", None)
+        assert source_software == expected_values.get("source_software")
         fps = getattr(dataset, "fps", None)
         assert fps == expected_values.get("fps")
 
