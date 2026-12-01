@@ -67,7 +67,7 @@ def test_save_button_enabled_for_valid_points_layer(data_saver_widget):
                 name="not from movement",
                 metadata={POINTS_FEATURES_KEY: None},
             ),
-            id="points_with_properties_but_no_layer_key",
+            id="points_with_features_but_no_layer_key",
         ),
         pytest.param(
             lambda v: v.add_image(np.zeros((10, 10)), name="an image"),
@@ -79,7 +79,7 @@ def test_save_button_disabled_for_invalid_layer(make_layer, data_saver_widget):
     """Test that selecting a layer that is not a movement points layer
     keeps the save button disabled with the default tooltip.
 
-    The ``points_with_properties_but_no_layer_key`` case guards against
+    The ``points_with_features_but_no_layer_key`` case guards against
     treating the mere presence of ``POINTS_FEATURES_KEY`` (even if
     falsy/None) as a stand-in for "this layer was created by movement".
     """
