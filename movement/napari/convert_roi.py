@@ -217,6 +217,15 @@ def _napari_shape_to_roi(
     return roi_class(xy, name=name or None)
 
 
+def _region_names(layer: Shapes) -> list:
+    """Return the region names of a ``napari`` Shapes layer as a list.
+
+    Names are read from the ``name`` feature of the layer. An empty list
+    is returned if the layer has no ``name`` feature.
+    """
+    return list(layer.features.get("name", []))
+
+
 def napari_shapes_layer_to_rois(
     layer: Shapes,
 ) -> list[BaseRegionOfInterest]:
@@ -268,7 +277,7 @@ def napari_shapes_layer_to_rois(
     https://gis.stackexchange.com/questions/243459/drawing-ellipse-with-shapely
 
     """
-    names = list(layer.features.get("name", []))
+    names = _region_names(layer)
     return [
         _napari_shape_to_roi(
             data,
