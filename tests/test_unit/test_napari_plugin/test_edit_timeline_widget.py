@@ -605,7 +605,7 @@ def test_bar_colours_follow_display_mode_not_edited_data(
     assert _bar_colors(edit_timeline_widget) == [single, single]
 
 
-def test_bar_color_lookup_falls_back_without_individual_property(
+def test_bar_color_lookup_falls_back_without_individual_feature(
     loader_with_edited_point,
 ):
     """Falls back to the shared edit colour if there's no individual data."""
