@@ -26,6 +26,7 @@ from qtpy.QtWidgets import (
 )
 
 from movement.napari.convert_roi import (
+    _region_names,
     napari_shapes_layer_to_rois,
     rois_to_napari_shapes,
 )
@@ -267,7 +268,7 @@ class RegionsWidget(QWidget):
         shown, giving the user the option to cancel and rename first.
         """
         layer = self.region_table_model.layer
-        names = list(self.region_table_model.layer.features.get("name", []))
+        names = _region_names(layer)
         duplicates = {n for n in names if names.count(n) > 1}
         if duplicates:
             answer = QMessageBox.warning(
@@ -386,7 +387,7 @@ class RegionsWidget(QWidget):
             return
 
         # Get existing names, ensure proper length
-        names = list(region_layer.features.get("name", []))
+        names = _region_names(region_layer)
         n_shapes = len(region_layer.data)
         while len(names) < n_shapes:  # pad with empty strings if needed
             names.append("")
@@ -680,7 +681,7 @@ class RegionsTableModel(QAbstractTableModel):
 
         # Only allow editing the Name column
         if col == 0:
-            names = list(self.layer.features.get("name", []))
+            names = _region_names(self.layer)
 
             while len(names) <= row:  # pragma: no cover
                 names.append("")
@@ -703,7 +704,7 @@ class RegionsTableModel(QAbstractTableModel):
 
     def _get_region_name_for_row(self, row):
         """Get the region name for a given row index from layer features."""
-        names = list(self.layer.features.get("name", []))
+        names = _region_names(self.layer)
         return names[row] if row < len(names) else ""
 
     def _on_layer_data_changed(self, event=None):
@@ -773,7 +774,7 @@ class RegionsTableModel(QAbstractTableModel):
             Default is False.
 
         """
-        current_names = list(self.layer.features.get("name", []))
+        current_names = _region_names(self.layer)
 
         # Pad if list is too short (probably overly defensive)
         while len(current_names) < n_shapes:  # pragma: no cover
