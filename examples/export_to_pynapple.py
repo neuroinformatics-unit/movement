@@ -261,7 +261,7 @@ spikes = nap.TsGroup({0: nap.Ts(np.sort(spike_times))})
 spikes
 
 # %%
-# Let's check the simulated spikes by ploting the head direction over the same
+# Let's check the simulated spikes by plotting the head direction over the same
 # 10-second interval as before, and marking each spike at the head angle it
 # occurred at, using :meth:`~pynapple.Ts.value_from`. The spikes should cluster
 # around the preferred direction (dashed line).
