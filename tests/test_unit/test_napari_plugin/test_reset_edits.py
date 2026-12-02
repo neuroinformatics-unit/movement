@@ -32,7 +32,7 @@ def loaded_poses_layers():
         "time": data[:, 1].copy(),
         "edited": np.array([True, False, False, False]),
     }
-    loaded_features = pd.DataFrame(features).assign(position_is_nan=False)
+    loaded_features = pd.DataFrame(features)
     points = Points(
         data[:, 1:].copy(),
         features=features,
@@ -106,7 +106,7 @@ def test_reset_skips_missing_loaded_positions(loaded_poses_layers, frame):
         pd.concat(
             [
                 loaded_features,
-                loaded_features.iloc[[-1]].assign(position_is_nan=True),
+                loaded_features.iloc[[-1]],
             ],
             ignore_index=True,
         ),
@@ -296,6 +296,29 @@ def test_loaded_state_roundtrip(
         restored.position.sel(time=0, keypoint="centroid", individual="id_0")
         .isnull()
         .all()
+    )
+
+
+def test_reset_restores_tracks_color_codes(
+    valid_poses_path_and_ds, loaded_data_loader
+):
+    """Tracks keep their color codes when a whole individual is restored."""
+    path, ds = valid_poses_path_and_ds
+    loader = loaded_data_loader(path, ds)
+    points, tracks = loader.points_layer, loader.tracks_layer
+    color_by = tracks.color_by
+    loaded_codes = tracks.features[color_by].to_numpy()
+
+    # Delete every point of the last individual (non-zero color code),
+    # then reset all edits
+    individuals = points.features["individual"]
+    last = (individuals == individuals.iloc[-1]).to_numpy()
+    points.remove(np.flatnonzero(last).tolist())
+    wiring.reset_edits(points)
+
+    assert tracks.color_by == color_by
+    np.testing.assert_array_equal(
+        tracks.features[color_by].to_numpy(), loaded_codes
     )
 
 

@@ -76,18 +76,28 @@ def active_movement_points_layer(viewer):
     return None
 
 
-def drop_internal_features(features: pd.DataFrame) -> pd.DataFrame:
-    """Drop the internal columns not needed in Points layer features.
+def color_feature(features: pd.DataFrame) -> str:
+    """Return the feature to color points, tracks and boxes by.
 
-    The ``_factorized`` columns are used for Tracks/Shapes colouring and
-    ``position_is_nan`` for reconstructing the dataset on save; neither
-    is needed in the Points layer tooltips.
+    The color feature is "individual" by default. If the dataset has only
+    one individual and a "keypoint" column (i.e. it is a poses dataset),
+    the color feature is "keypoint".
     """
-    return features.loc[
-        :,
-        ~features.columns.str.endswith("_factorized")
-        & (features.columns != "position_is_nan"),
-    ]
+    if features["individual"].nunique() == 1 and "keypoint" in features:
+        return "keypoint"
+    return "individual"
+
+
+def tracks_features(loaded: LoadedData) -> pd.DataFrame:
+    """Return the loaded features with integer codes of the color feature.
+
+    Tracks and Shapes layers are colored by the ``<feature>_factorized``
+    column. The codes are computed from the whole loaded table, so they
+    are the same every time.
+    """
+    feature = color_feature(loaded.features)
+    codes, _ = pd.factorize(loaded.features[feature])
+    return loaded.features.assign(**{f"{feature}_factorized": codes})
 
 
 # Per-layer cache of the loaded point keys used by removed_points
@@ -355,7 +365,7 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
     loaded_data, loaded_features = loaded.data, loaded.features
     tracks = points_layer.metadata[TRACKS_LAYER_KEY]
     # NaN rows are never shown in the layers, so never restore them
-    restore = ~loaded_features["position_is_nan"].to_numpy()
+    restore = ~loaded.position_is_nan
     keep = np.zeros(len(tracks.data), dtype=bool)
     if frame is not None:
         restore &= loaded_data[:, 1] == frame
@@ -379,10 +389,8 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
         )
         return merged.iloc[order]
 
-    features = merge_features(
-        points_layer.features, drop_internal_features(loaded_features)
-    )
-    track_features = merge_features(tracks.features, loaded_features)
+    features = merge_features(points_layer.features, loaded_features)
+    track_features = merge_features(tracks.features, tracks_features(loaded))
     # napari's auto-generated track_id is absent from the loaded features,
     # so rebuild it from the merged data instead of zero-filling it
     track_features["track_id"] = data[:, 0].astype(int)

@@ -34,11 +34,12 @@ from movement.napari.layer_wiring import (
     POINTS_LAYER_KEY,
     TRACKS_LAYER_KEY,
     add_edits_reset_event,
+    color_feature,
     connect_viewer_callbacks,
-    drop_internal_features,
     frame_axis_is_sliced,
     on_points_data_changed,
     set_point_symbol_by_edited,
+    tracks_features,
     update_frame_slider_range,
 )
 from movement.utils.logging import logger
@@ -214,23 +215,16 @@ class DataLoader(QWidget):
         if self.fps is not None:
             self.fps_spinbox.setValue(self.fps)
 
-        color_feature = _color_feature(features)
-        text_feature = _text_feature(features)
-        # Record which points had a NaN position originally,
-        # to reconstruct the dataset on save
-        features["position_is_nan"] = np.isnan(data).any(axis=1)
-        # Integer codes of the color feature (required for Tracks and
-        # Shapes layers)
-        codes, _ = pd.factorize(features[color_feature])
-        features[f"{color_feature}_factorized"] = codes
         loaded = LoadedData(data=data, features=features, attrs=ds.attrs)
+        color = color_feature(features)
+        text = _text_feature(features)
 
         # Add the data as a points and a tracks layers,
         # and a boxes layer if the dataset is a bounding boxes one
-        self._add_points_layer(loaded, color_feature, text_feature)
-        self._add_tracks_layer(loaded, color_feature)
+        self._add_points_layer(loaded, color, text)
+        self._add_tracks_layer(loaded, color)
         if bboxes is not None:
-            self._add_boxes_layer(loaded, bboxes, color_feature, text_feature)
+            self._add_boxes_layer(loaded, bboxes, color, text)
 
         # Set the frame slider position
         self._set_initial_state()
@@ -259,12 +253,12 @@ class DataLoader(QWidget):
             features_df=loaded.features,
         )
 
-        not_nan = ~loaded.features["position_is_nan"].to_numpy()
+        not_nan = ~loaded.position_is_nan
         # Edits can be reset for poses only
         is_poses = "keypoint" in loaded.features
         self.points_layer = Points(
             loaded.data[not_nan, 1:],
-            features=drop_internal_features(loaded.features).iloc[not_nan, :],
+            features=loaded.features.iloc[not_nan, :],
             metadata={
                 MAX_FRAME_IDX_KEY: max(loaded.data[:, 1]),
                 POINTS_LAYER_KEY: True,
@@ -307,10 +301,10 @@ class DataLoader(QWidget):
         tracks_style.set_color_by(feature=f"{color_feature}_factorized")
 
         # Add data as a tracks layer
-        not_nan = ~loaded.features["position_is_nan"].to_numpy()
+        not_nan = ~loaded.position_is_nan
         self.tracks_layer = self.viewer.add_tracks(
             loaded.data[not_nan, :],
-            features=loaded.features.iloc[not_nan, :],
+            features=tracks_features(loaded).iloc[not_nan, :],
             metadata={MAX_FRAME_IDX_KEY: max(loaded.data[:, 1])},
             **tracks_style.as_kwargs(),
         )
@@ -339,9 +333,11 @@ class DataLoader(QWidget):
         # Cast the factorized color feature to object dtype, to make napari
         # treat it as categorical and avoid "looks like categorical data"
         # warning.
-        not_nan = ~loaded.features["position_is_nan"].to_numpy()
-        features = loaded.features.iloc[not_nan, :].astype(
-            {f"{color_feature}_factorized": object}
+        not_nan = ~loaded.position_is_nan
+        features = (
+            tracks_features(loaded)
+            .iloc[not_nan, :]
+            .astype({f"{color_feature}_factorized": object})
         )
         self.bboxes_layer = self.viewer.add_shapes(
             bboxes[not_nan, :, 1:],
@@ -360,18 +356,6 @@ class DataLoader(QWidget):
         """
         settings = get_settings()
         settings.appearance.layer_tooltip_visibility = True
-
-
-def _color_feature(features: pd.DataFrame) -> str:
-    """Return the feature to color points, tracks and boxes by.
-
-    The color feature is "individual" by default. If the dataset has only
-    one individual and a "keypoint" column (i.e. it is a poses dataset),
-    the color feature is "keypoint".
-    """
-    if features["individual"].nunique() == 1 and "keypoint" in features:
-        return "keypoint"
-    return "individual"
 
 
 def _text_feature(features: pd.DataFrame) -> str:
