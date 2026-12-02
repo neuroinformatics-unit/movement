@@ -309,10 +309,17 @@ def test_reselecting_the_active_layer_is_a_noop(
 
 
 def _layer_with_loaded_state(features, live_rows):
-    """Mock a Points layer whose live rows are a subset of ``features``."""
+    """Mock a Points layer whose live rows are a subset of ``features``.
+
+    The ``position_is_nan`` column of ``features`` marks the rows loaded
+    with a NaN position.
+    """
+    position_is_nan = features["position_is_nan"].to_numpy()
+    features = features.drop(columns="position_is_nan")
+    loaded_data = np.zeros((len(features), 4))
+    loaded_data[position_is_nan, 2:] = np.nan
     return Mock(
-        # Only the loaded features are read, not the positions
-        metadata={LOADED_DATA_KEY: LoadedData(np.empty((0, 4)), features)},
+        metadata={LOADED_DATA_KEY: LoadedData(loaded_data, features)},
         data=np.array([[i, 0.0, 0.0] for i in live_rows]).reshape(-1, 3),
         features=features.iloc[live_rows].reset_index(drop=True),
     )
