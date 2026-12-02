@@ -2,7 +2,7 @@
 
 - **Issue:** [movement#1098](https://github.com/neuroinformatics-unit/movement/issues/1098)
 - **Branch:** `export-to-pynapple` (based on `main`)
-- **Status:** in-memory export agreed; `to_pynapple_tsdframe` implemented, `to_pynapple_dict` next (2026-11-27). Saving to disk deferred to a follow-up PR (section 7).
+- **Status (2026-12-02):** in-memory export agreed. `to_pynapple_tsdframe` is implemented and tested, with its I/O guide entry and gallery example; `to_pynapple_dict` is next. Saving to disk is deferred to a follow-up PR (section 7).
 - **Working notes / exploration history:** `export-to-pynapple.md`
 
 ## 1. Summary
@@ -175,6 +175,7 @@ Bounding boxes work the same way. `position`, `shape` and `confidence` each beco
 
   A proper fix (storing the time unit in the array's attrs) is planned separately in movement. Once it lands, the exporter can read and check it.
 - The time support is `[t[0], t[-1]]`, which is pynapple's default when building objects from timestamps.
+- The neural and behavioural time axes must be on the same clock (a given time in seconds refers to the same moment in both). Neither movement nor pynapple can check this, so the gallery example warns about it. Sampling rates may differ: `compute_tuning_curves` gives each spike the feature value at the nearest behavioural sample (via `value_from`; checked in the pynapple 0.11.4 source).
 - NaNs pass through unchanged. pynapple allows them (they survive `save`/`load_file`), but some operations don't skip them (checked on pynapple 0.11.4 with the octagon sample):
   - `compute_tuning_curves`, the main use case, raises `ValueError: autodetected range of [nan, nan] is not finite` unless `range=` is given;
   - `.smooth()` spreads NaNs across its window (392 NaNs became 15,908);
@@ -200,7 +201,9 @@ Bounding boxes work the same way. `position`, `shape` and `confidence` each beco
 
 ### 3.4 Packaging
 
-- `pyproject.toml`: a new optional extra `pynapple = ["pynapple>=0.8"]`, plus pynapple in the dev/test and docs groups.
+- `pyproject.toml`: a new optional extra `pynapple = ["pynapple>=0.10"]` (D-11), plus `movement[pynapple]` in the dev and docs groups, and a mypy override for pynapple's missing type stubs.
+- `.binder/requirements.txt` installs `.[pynapple]`, so the gallery example runs on Binder with the same version floor as the export.
+- `docs/source/conf.py`: a `pynapple` intersphinx mapping, for links from docstrings and the gallery example to pynapple's API and guides.
 - conda-forge: no recipe change, since optional dependencies aren't listed. Conda-only users `pip install pynapple` to use the export. pynapple itself is not on conda-forge yet.
 - API docs: the module is picked up automatically by `docs/make_api.py` (only packages need a `PACKAGE_MODULES` entry).
 
@@ -208,25 +211,27 @@ Bounding boxes work the same way. `position`, `shape` and `confidence` each beco
 
 **Docs:**
 - API reference for the new module (automatic).
-- IO guide: a short "Exporting to pynapple" section (in-memory conversion, then `obj.save()`).
+- IO guide (done for `to_pynapple_tsdframe`): a row in the formats table ("Save", with a footnote that it is in-memory only) and a "pynapple" dropdown covering the conversion, then pynapple's `save` and `nap.load_file`. To be extended when `to_pynapple_dict` lands.
 - Docstrings: the seconds assumption with the `assign_coords` recipe, the one-individual rule, and the recipe for converting several individuals.
-- A **small gallery example** covering:
-  - `to_pynapple_dict` and `to_pynapple_tsdframe`, the latter on a derived variable (e.g. speed)
-  - `variables=`
-  - selecting an individual via `.sel()`, and converting several
-  - name-based and metadata-based column selection
-  - saving with `obj.save()` and loading back with `nap.load_folder`
-  - the `set_info(parent=...)` recipe for pynaviz skeletons
+- A **small gallery example** (`examples/export_to_pynapple.py`, done for `to_pynapple_tsdframe`):
+  - cleans the position data (confidence filter, smoothing, interpolation) and selects one individual via `.sel()`
+  - computes derived variables (head position, speed, head direction) and converts them with `to_pynapple_tsdframe`
+  - shows name-based and metadata-based column selection
+  - saves with `obj.save()` and loads back with `nap.load_file`
+  - simulates the spikes of a head direction cell and computes its tuning curve with `nap.compute_tuning_curves` (hence `pynapple>=0.10`), after dropping the remaining NaNs
+  - warns that neural and behavioural time axes must share a clock (sampling rates may differ)
 
-  There's no ephys data in this PR, so no new public dataset is needed.
+  Still to add, once they exist or are decided: `to_pynapple_dict` and `variables=`, converting several individuals, and the `set_info(parent=...)` recipe for pynaviz skeletons (D-10).
 
-**Tests:**
+  There's no ephys data in this PR, so the spikes are simulated and no new public dataset is needed.
+
+**Tests** (`tests/test_unit/test_io/test_to_pynapple.py`; everything below is written for `to_pynapple_tsdframe`, except the `variables=` item, which comes with `to_pynapple_dict`):
 - Mapping (`to_pynapple_tsdframe`, done): poses and bboxes, 2D and 3D, with and without NaNs. A shared helper checks every column's values, timestamps, name (`_`-joined labels), metadata (including single labels) and attribute access to metadata fields.
 - Derived variables covering each combination of `keypoint`/`space` dimensions: velocity, speed, head direction vector, forward vector angle (time-only).
 - Time-only arrays: named after the DataArray, or `Unnamed`.
 - Single labels: a single keypoint label (`x`, `y` columns), a size-1 keypoint dimension (`left_x`, `left_y`), and a size-1 `individual` dimension (same result as selecting it).
 - Errors: no `time` dimension, more than one individual, non-canonical dims (e.g. `view`).
-- `variables=`, including errors and skip warnings.
+- `to_pynapple_dict` and `variables=`, including errors and skip warnings (pending).
 - `ImportError` when pynapple is missing (monkeypatched), and importing `movement.io` doesn't import pynapple (in a subprocess).
 
 ## 4. Decisions (this PR)
@@ -245,7 +250,7 @@ Bounding boxes work the same way. `position`, `shape` and `confidence` each beco
 | D-8 | Time support `[t[0], t[-1]]`. | pynapple's own default. | Firm |
 | D-9 | Convert all eligible variables by default, with an optional `variables=` filter. | Preserves derived variables (a stated limitation of the NWB route) while letting users opt out. | Firm |
 | D-10 | Skeletons out of scope for v1. Document the `set_info(parent=...)` recipe. | movement datasets don't store skeletons, and the pynaviz representation isn't settled (pynaviz#118 open). | Firm for v1 |
-| D-11 | `pynapple>=0.8`. | Column metadata was introduced in 0.8.0. Save/load round-trip verified on 0.8.0, 0.8.5, 0.9.0 and 0.11.4, and on Python 3.14. CI only tests the latest version. | Firm |
+| D-11 | `pynapple>=0.10`, in the `pynapple` extra itself (not only in the docs or Binder requirements). | The conversion needs column metadata, introduced in 0.8.0, and its save/load round trip was verified on 0.8.0, 0.8.5, 0.9.0 and 0.11.4, and on Python 3.14. The gallery example also needs `nap.compute_tuning_curves`, which is first exported at the top level in 0.10.0 (checked from the wheels: 0.9.2 has the module but not the export). One floor keeps the export, the docs and Binder consistent, instead of users seeing different supported versions. CI only tests the latest version. | Firm |
 | D-12 | Column names `<keypoint>_<space>` (or the single stacked label), plus `keypoint`/`space` metadata. Non-canonical dims (e.g. `view`) raise. | Names are unique and parseable even when keypoints contain `_`, so both name- and metadata-based selection are reliable. Same as pynapple#617 and the pynaviz layout. | Firm |
 | D-13 | Bboxes `shape` keeps `x`/`y` labels. | One generic rule, faithful to movement's data model. | **Provisional** |
 | D-14 | Module `movement/io/to_pynapple.py`, with both functions re-exported from `movement.io`. | `from movement.io import to_pynapple_tsdframe` is the short public path, next to the other entry points (`load_dataset`, `save_dataset`); these functions are pynapple's entry point while no `save_dataset` writer exists. Not in `movement.io.save`: that module is the file-saving machinery (`save_dataset`, writer registry), and this conversion doesn't save. Not in `save_poses`: it works for bboxes too. Module not named `pynapple.py` (like `nwb.py`): `from movement.io import pynapple`, the IO guide's import pattern, would shadow the pynapple package in users' scripts. The module name mirrors SpikeInterface's `exporters/to_pynapple.py`; the follow-up writer can live in it too. | Firm |
