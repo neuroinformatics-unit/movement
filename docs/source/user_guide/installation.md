@@ -48,6 +48,12 @@ You may exchange `pyqt6` for `pyside6` if you prefer a different Qt backend.
 See [napari's installation guide](napari:tutorials/fundamentals/installation.html)
 for more details on available backends.
 
+If you wish to convert `movement` data to [pynapple](pynapple:),
+install `pynapple` with `pip`, as it is not yet available on conda-forge:
+```sh
+pip install pynapple
+```
+
 :::
 
 :::{tab-item} From PyPI using pip
@@ -59,6 +65,10 @@ If you wish to use the GUI, which requires [napari](napari:), run instead:
 ```sh
 pip install "movement[napari]"
 ```
+If you wish to export `movement` data to [pynapple](pynapple:), run instead:
+```sh
+pip install "movement[pynapple]"
+```
 :::
 
 :::{tab-item} From PyPI using uv
@@ -69,6 +79,10 @@ uv pip install movement
 If you wish to use the GUI, which requires [napari](napari:), run instead:
 ```sh
 uv pip install "movement[napari]"
+```
+If you wish to convert `movement` data to [pynapple](pynapple:), run instead:
+```sh
+uv pip install "movement[pynapple]"
 ```
 :::
 
