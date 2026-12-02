@@ -337,11 +337,15 @@ class BaseRegionOfInterest[T: SupportedGeometry](ABC):
         numpy.ndarray
             Coordinates of the point on ``self`` that is closest to
             ``position``.
+            If either input coordinate is NaN, both returned coordinates
+            are NaN.
 
         """
         region_to_consider = (
             self.region.boundary if boundary_only else self.region
         )
+        if np.isnan(position).any():
+            return np.full(2, np.nan)
         # shortest_line returns a line from 1st arg to 2nd arg,
         # therefore the point on self is the 0th coordinate
         return np.array(
@@ -381,6 +385,8 @@ class BaseRegionOfInterest[T: SupportedGeometry](ABC):
         -------
         numpy.ndarray
             Approach vector from the point to the region.
+            If either input coordinate is NaN, both vector components are
+            NaN, regardless of normalisation.
 
         See Also
         --------
@@ -393,6 +399,8 @@ class BaseRegionOfInterest[T: SupportedGeometry](ABC):
         region_to_consider = (
             self.region.boundary if boundary_only else self.region
         )
+        if np.isnan(point).any():
+            return np.full(2, np.nan)
 
         # "point to region" by virtue of order of arguments to shapely call
         directed_line = shapely.shortest_line(
@@ -450,6 +458,7 @@ class BaseRegionOfInterest[T: SupportedGeometry](ABC):
             Signed angle(s) between the approach vector and
             the reference vector.
             Returned in radians unless ``in_degrees=True``.
+            Positions containing NaN yield NaN angles.
 
         See Also
         --------
@@ -516,6 +525,7 @@ class BaseRegionOfInterest[T: SupportedGeometry](ABC):
             Signed angle(s) between the approach vector and
             the ``direction`` vector.
             Returned in radians unless ``in_degrees=True``.
+            Positions containing NaN yield NaN angles.
 
         See Also
         --------

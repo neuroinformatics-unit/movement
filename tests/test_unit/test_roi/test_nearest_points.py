@@ -363,3 +363,59 @@ def test_approach_vector(
     else:
         vector_to = region.compute_approach_vector(point, **other_fn_args)
         assert np.allclose(vector_to, expected_output)
+
+
+@pytest.mark.parametrize("boundary_only", [False, True])
+def test_nearest_point_to_nan(
+    unit_square: BaseRegionOfInterest,
+    boundary_only: bool,
+) -> None:
+    position = xr.DataArray(
+        [
+            [2.0, 2.0],
+            [np.nan, 2.0],
+            [2.0, np.nan],
+            [np.nan, np.nan],
+        ],
+        dims=["time", "space"],
+        coords={"space": ["x", "y"]},
+    )
+
+    expected_output = xr.DataArray(
+        [
+            [1.0, 1.0],
+            [np.nan, np.nan],
+            [np.nan, np.nan],
+            [np.nan, np.nan],
+        ],
+        dims=["time", "nearest point"],
+    )
+
+    nearest_points = unit_square.compute_nearest_point_to(
+        position, boundary_only=boundary_only
+    )
+
+    xr.testing.assert_allclose(nearest_points, expected_output)
+
+
+@pytest.mark.parametrize("boundary_only", [False, True])
+@pytest.mark.parametrize("unit", [False, True])
+@pytest.mark.parametrize(
+    "point",
+    [
+        [np.nan, 2.0],
+        [2.0, np.nan],
+        [np.nan, np.nan],
+    ],
+)
+def test_approach_vector_nan(
+    unit_square: BaseRegionOfInterest,
+    boundary_only: bool,
+    unit: bool,
+    point: list[float],
+) -> None:
+    vector_to = unit_square.compute_approach_vector(
+        np.array(point), boundary_only=boundary_only, unit=unit
+    )
+
+    assert np.allclose(vector_to, np.array([np.nan, np.nan]), equal_nan=True)
