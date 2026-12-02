@@ -17,7 +17,7 @@ Two functions cover most use cases:
 Among the supported formats, `movement`'s native [netCDF](target-netcdf) format preserves all variables and metadata. **This is the recommended way to save your analysis state**, allowing your `movement`-powered workflows to resume exactly where they left off.
 
 To analyse `movement` data alongside neural recordings, you can
-convert it to [pynapple](https://pynapple.org/) objects.
+convert it to [pynapple](pynapple:) objects.
 Expand the ["pynapple" dropdown](target-format-pynapple) for details.
 
 You are also welcome to try `movement` by loading some [sample data](target-sample-data) included with the package.
@@ -39,7 +39,7 @@ and can be [loaded from](target-load-data) and [saved to](target-save-data) the 
 | [COCO](coco:)                                                               | COCO         | COCO keypoint detection [results](coco:format-results) .json file, optionally with a COCO [annotations](coco:format-data) .json file | Pose        | Load                 |
 | [VGG Image Annotator](via:)                                                 | VIA          | .csv file for [tracks annotation](via:docs/face_track_annotation.html)                                                    | Bounding box         | Load & Save          |
 | [Neurodata Without Borders](https://nwb-overview.readthedocs.io/en/latest/) | NWB          | .nwb file or NWBFile object with the [ndx-pose extension](https://github.com/rly/ndx-pose)                                | Pose                 | Load & Save          |
-| [pynapple](https://pynapple.org/)                                           |              | {class}`~pynapple.TsdFrame` object                                                                                             | Pose or Bounding box | Save\*\*\*            |
+| [pynapple](pynapple:)                                           |              | {class}`~pynapple.TsdFrame` object                                                                                             | Pose or Bounding box | Save\*\*\*            |
 | Any                                                                         |              | NumPy arrays                                                                                                              | Pose or Bounding box | Load & Save\*\*      |
 
 \*SLEAP files can only be saved in the analysis .h5 format.
@@ -536,7 +536,7 @@ for file in nwb_files:
 ::::{dropdown} pynapple
 :name: target-format-pynapple
 
-[pynapple](https://pynapple.org/) is a toolbox for analysing neural data.
+[pynapple](pynapple:) is a toolbox for analysing neural data.
 Converting `movement` data to `pynapple` objects lets you analyse behaviour
 alongside neural recordings from the same session,
 e.g. to compute tuning curves of neurons to an animal's position or speed.

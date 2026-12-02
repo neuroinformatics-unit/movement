@@ -288,6 +288,7 @@ myst_url_schemes = {
     "anipose": "https://anipose.readthedocs.io/en/latest/",
     "TRex": "https://trex.run/docs/",
     "uv": "https://docs.astral.sh/uv/{{path}}#{{fragment}}",
+    "pynapple": "https://pynapple.org/{{path}}#{{fragment}}",
     "attrs": "https://www.attrs.org/en/stable/{{path}}#{{fragment}}",
     "pytest-benchmark": "https://pytest-benchmark.readthedocs.io/en/latest/{{path}}#{{fragment}}",
     "qt6": "https://doc.qt.io/qt-6/{{path}}#{{fragment}}",
