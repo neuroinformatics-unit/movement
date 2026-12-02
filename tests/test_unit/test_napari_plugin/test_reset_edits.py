@@ -10,7 +10,7 @@ from qtpy.QtCore import QTimer
 from qtpy.QtWidgets import QApplication, QMessageBox
 
 from movement.napari import layer_wiring as wiring
-from movement.napari.convert import napari_layers_to_ds
+from movement.napari.convert import LoadedData, napari_layers_to_ds
 from movement.napari.edit_timeline_widget import (
     EditControlsWidget,
     EditTimelineWidget,
@@ -38,8 +38,7 @@ def loaded_poses_layers():
         features=features,
         metadata={
             wiring.POINTS_LAYER_KEY: True,
-            wiring.POINTS_FEATURES_KEY: loaded_features,
-            wiring.POINTS_POSITION_KEY: data.copy(),
+            wiring.LOADED_DATA_KEY: LoadedData(data.copy(), loaded_features),
         },
     )
     wiring.add_edits_reset_event(points)
@@ -100,20 +99,22 @@ def test_reset_restores_deleted_points_and_keeps_other_edits(
 def test_reset_skips_missing_loaded_positions(loaded_poses_layers, frame):
     """An originally missing point must stay absent after reset."""
     points, tracks, original, features, viewer = loaded_poses_layers
-    loaded_features = points.metadata[wiring.POINTS_FEATURES_KEY]
-    points.metadata[wiring.POINTS_FEATURES_KEY] = pd.concat(
-        [
-            loaded_features,
-            loaded_features.iloc[[-1]].assign(position_is_nan=True),
-        ],
-        ignore_index=True,
-    )
+    loaded_features = points.metadata[wiring.LOADED_DATA_KEY].features
     loaded_positions = np.vstack([original, [1, 2, np.nan, np.nan]])
-    points.metadata[wiring.POINTS_POSITION_KEY] = loaded_positions.copy()
+    points.metadata[wiring.LOADED_DATA_KEY] = LoadedData(
+        loaded_positions.copy(),
+        pd.concat(
+            [
+                loaded_features,
+                loaded_features.iloc[[-1]].assign(position_is_nan=True),
+            ],
+            ignore_index=True,
+        ),
+    )
     wiring.reset_edits(points, frame=frame)
     np.testing.assert_array_equal(tracks.data, original)
     np.testing.assert_array_equal(
-        points.metadata[wiring.POINTS_POSITION_KEY], loaded_positions
+        points.metadata[wiring.LOADED_DATA_KEY].data, loaded_positions
     )
     assert "position_is_nan" not in points.features
 
@@ -187,10 +188,10 @@ def test_reset_inactive_pose_keeps_active_timeline(loaded_poses_layers, qtbot):
         features={key: values.copy() for key, values in features.items()},
         metadata={
             wiring.POINTS_LAYER_KEY: True,
-            wiring.POINTS_FEATURES_KEY: points.metadata[
-                wiring.POINTS_FEATURES_KEY
-            ].copy(),
-            wiring.POINTS_POSITION_KEY: original.copy(),
+            wiring.LOADED_DATA_KEY: LoadedData(
+                original.copy(),
+                points.metadata[wiring.LOADED_DATA_KEY].features.copy(),
+            ),
             wiring.MAX_FRAME_IDX_KEY: 1,
         },
     )
@@ -274,8 +275,7 @@ def test_loaded_state_roundtrip(
         return napari_layers_to_ds(
             points.data,
             points.features,
-            points.metadata[wiring.POINTS_FEATURES_KEY],
-            points.metadata[wiring.DATASET_ATTRS_KEY],
+            points.metadata[wiring.LOADED_DATA_KEY],
         )
 
     loaded = to_ds()
