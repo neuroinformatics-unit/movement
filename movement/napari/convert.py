@@ -1,6 +1,7 @@
 """Conversion functions from ``movement`` datasets to napari layers."""
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import numpy as np
 import pandas as pd
@@ -195,8 +196,7 @@ class LoadedData:
         (``track_id``, ``frame``, ``y``, ``x``), including the rows
         with NaN positions, which are not shown in napari.
     features
-        Features of each row of ``data``. Must include a
-        ``position_is_nan`` boolean column flagging the NaN rows.
+        Features of each row of ``data``.
     attrs
         Attributes of the loaded dataset (e.g. ``source_software``,
         ``fps``, ``time_unit`` and ``source_file``).
@@ -206,6 +206,11 @@ class LoadedData:
     data: np.ndarray
     features: pd.DataFrame
     attrs: dict = field(default_factory=dict)
+
+    @cached_property
+    def position_is_nan(self) -> np.ndarray:
+        """Flag the rows of ``data`` with a NaN position."""
+        return np.isnan(self.data).any(axis=1)
 
 
 @dataclass(frozen=True)
@@ -303,7 +308,7 @@ def removed_points_mask(
     """
     if keys is None:
         keys = LoadedPointKeys.from_features(loaded.features)
-    removable = ~loaded.features["position_is_nan"].to_numpy()
+    removable = ~loaded.position_is_nan
     if "edited" in loaded.features:
         removable |= loaded.features["edited"].to_numpy(dtype=bool)
     return removable & ~keys.present(live_frames, live_features)
@@ -448,7 +453,9 @@ def napari_layers_to_ds(
         live_features=features,
     )
     loaded_das = (
-        loaded.features.assign(removed=removed)
+        loaded.features.assign(
+            position_is_nan=loaded.position_is_nan, removed=removed
+        )
         .set_index(["time", "keypoint", "individual"])[
             ["confidence", "position_is_nan", "removed"]
         ]

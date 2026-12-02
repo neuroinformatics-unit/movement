@@ -321,7 +321,6 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
 
     # simulate loader widget filtering of nans
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    features_with_nan["position_is_nan"] = ~valid_point_mask
 
     # napari_tracks is shape (N,4): (track_id, frame, y, x)
     # but our function is expecting the points layer (N,3): (frame, y, x)
@@ -400,7 +399,6 @@ def test_roundtrip_with_offset_time(valid_poses_dataset):
     """
     ds = valid_poses_dataset.assign_coords(time=valid_poses_dataset.time + 5)
     napari_tracks, _, features_with_nans = ds_to_napari_layers(ds)
-    features_with_nans["position_is_nan"] = False
 
     # No NaN positions, so every loaded point is live
     reconstructed_ds = napari_layers_to_ds(
@@ -504,7 +502,8 @@ def test_added_point_with_stale_time_feature(valid_poses_dataset):
     is_missing = (
         is_centroid_id_0 & (features_with_nans["time"] == 5)
     ).to_numpy()
-    features_with_nans["position_is_nan"] = is_missing
+    loaded_tracks = napari_tracks.copy()
+    loaded_tracks[is_missing, 2:] = np.nan
 
     # Re-add it in napari after selecting the same track at frame 4:
     # the new point gets frame 5 but inherits frame 4's features
@@ -525,7 +524,7 @@ def test_added_point_with_stale_time_feature(valid_poses_dataset):
     reconstructed_ds = napari_layers_to_ds(
         napari_points,
         features,
-        LoadedData(napari_tracks, features_with_nans, ds.attrs),
+        LoadedData(loaded_tracks, features_with_nans, ds.attrs),
     )
 
     expected_ds = ds.copy(deep=True)
@@ -674,7 +673,6 @@ def test_dragged_point_round_trip(
     # Simulate the loader widget filtering out NaN position rows, then
     # convert back to a dataset again.
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    features_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
     # napari layer features are a DataFrame with one row per live point
     features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)
@@ -726,7 +724,6 @@ def test_removed_point_round_trip(
     # rows as the loader widget does, and convert back again.
     napari_tracks, _, features_with_nan = ds_to_napari_layers(ds)
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    features_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
     # napari layer features are a DataFrame with one row per live point
     features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)

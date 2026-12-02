@@ -308,11 +308,15 @@ def test_reselecting_the_active_layer_is_a_noop(
     redraw.assert_not_called()
 
 
-def _layer_with_loaded_state(features, live_rows):
-    """Mock a Points layer whose live rows are a subset of ``features``."""
+def _layer_with_loaded_state(features, live_rows, position_is_nan):
+    """Mock a Points layer whose live rows are a subset of ``features``.
+
+    ``position_is_nan`` marks the rows loaded with a NaN position.
+    """
+    loaded_data = np.zeros((len(features), 4))
+    loaded_data[position_is_nan, 2:] = np.nan
     return Mock(
-        # Only the loaded features are read, not the positions
-        metadata={LOADED_DATA_KEY: LoadedData(np.empty((0, 4)), features)},
+        metadata={LOADED_DATA_KEY: LoadedData(loaded_data, features)},
         data=np.array([[i, 0.0, 0.0] for i in live_rows]).reshape(-1, 3),
         features=features.iloc[live_rows].reset_index(drop=True),
     )
@@ -352,12 +356,13 @@ def test_removed_point_maps_time_to_frame_index(
         {
             "time": times,
             "individual": ["id_0"] * n,
-            "position_is_nan": removed_before_load,
             "edited": removed_before_load,
         }
     )
     live_rows = [i for i in range(n) if i != removed_idx]
-    layer = _layer_with_loaded_state(features, live_rows)
+    layer = _layer_with_loaded_state(
+        features, live_rows, position_is_nan=removed_before_load
+    )
 
     frames, individuals = removed_points(layer)
 
@@ -381,12 +386,13 @@ def test_removed_points_ignores_points_not_removed(position_is_nan, edited):
         {
             "time": [0, 1],
             "individual": ["id_0", "id_0"],
-            "position_is_nan": [position_is_nan, False],
             "edited": [edited, False],
         }
     )
     live_rows = [1] if position_is_nan else [0, 1]
-    layer = _layer_with_loaded_state(features, live_rows)
+    layer = _layer_with_loaded_state(
+        features, live_rows, position_is_nan=[position_is_nan, False]
+    )
 
     frames, _ = removed_points(layer)
 
