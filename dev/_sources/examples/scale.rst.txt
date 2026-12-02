@@ -653,7 +653,7 @@ operations applied in earlier steps.
     [
       {
         "operation": "filter_by_confidence",
-        "datetime": "2026-12-02 19:49:44.851959",
+        "datetime": "2026-12-02 19:57:50.192130",
         "confidence": "<xarray.DataArray 'confidence' (time: 418, keypoint: 43)> Size: 144kB\n0.02365 0.01434 0.01821 0.02692 0.05129 ... 0.004628 0.007376 0.003921 0.005941\nCoordinates:\n  * time        (time) float64 3kB 0.0 0.004049 0.008097 ... 1.68 1.684 1.688\n  * keypoint    (keypoint) <U15 3kB 'Nose' 'EarL' ... 'HindpawKneeL'\n    individual  <U4 16B 'id_0'",
         "threshold": "0.9",
         "keep_points_with_nan_confidence": "True",
@@ -661,14 +661,14 @@ operations applied in earlier steps.
       },
       {
         "operation": "interpolate_over_time",
-        "datetime": "2026-12-02 19:49:44.861601",
+        "datetime": "2026-12-02 19:57:50.201069",
         "method": "'linear'",
         "max_gap": "40",
         "print_report": "False"
       },
       {
         "operation": "rolling_filter",
-        "datetime": "2026-12-02 19:49:44.885612",
+        "datetime": "2026-12-02 19:57:50.222713",
         "window": "6",
         "statistic": "'median'",
         "min_periods": "2",
@@ -676,7 +676,7 @@ operations applied in earlier steps.
       },
       {
         "operation": "scale",
-        "datetime": "2026-12-02 19:49:45.040323",
+        "datetime": "2026-12-02 19:57:50.359490",
         "factor": "np.float64(0.03440766330229682)",
         "space_unit": "'cm'"
       }
@@ -1021,7 +1021,7 @@ possible.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.975 seconds)
+   **Total running time of the script:** (0 minutes 0.860 seconds)
 
 
 .. _sphx_glr_download_examples_scale.py:
