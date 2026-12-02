@@ -1,6 +1,6 @@
 """Conversion functions from ``movement`` datasets to napari layers."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -180,6 +180,33 @@ def ds_to_napari_layers(
 
 
 @dataclass(frozen=True)
+class LoadedData:
+    """Tracked data as loaded into napari, before any edits.
+
+    Stored in the metadata of the ``movement`` Points layer, to
+    reconstruct the dataset on save and to reset edits.
+
+    Attributes
+    ----------
+    data
+        napari Tracks array as loaded, shape (N, 4):
+        (``track_id``, ``frame``, ``y``, ``x``), including the rows
+        with NaN positions, which are not shown in napari.
+    features
+        Features of each row of ``data``. Must include a
+        ``position_is_nan`` boolean column flagging the NaN rows.
+    attrs
+        Attributes of the loaded dataset (e.g. ``source_software``,
+        ``fps``, ``time_unit`` and ``source_file``).
+
+    """
+
+    data: np.ndarray
+    features: pd.DataFrame
+    attrs: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class LoadedPointKeys:
     """Integer keys for the loaded points, to match against live napari points.
 
@@ -242,7 +269,7 @@ class LoadedPointKeys:
 
 
 def removed_points_mask(
-    features_with_nans: pd.DataFrame,
+    loaded: LoadedData,
     live_frames: np.ndarray,
     live_features: pd.DataFrame,
     keys: LoadedPointKeys | None = None,
@@ -255,37 +282,35 @@ def removed_points_mask(
 
     Parameters
     ----------
-    features_with_nans
-        Features DataFrame of the loaded dataset, including the NaN
-        position rows flagged in its ``position_is_nan`` column.
+    loaded
+        The data as loaded into napari.
     live_frames
         Frame index of each live point.
     live_features
         Live point features (e.g. napari's ``layer.features``), with the
-        identity columns of ``features_with_nans``.
+        identity columns of ``loaded.features``.
     keys
-        Precomputed keys for ``features_with_nans``, to avoid
+        Precomputed keys for ``loaded.features``, to avoid
         rebuilding them on every call. Built here if not given.
 
     Returns
     -------
     numpy.ndarray
-        Boolean mask, row-aligned with ``features_with_nans``.
+        Boolean mask, row-aligned with ``loaded.features``.
 
     """
     if keys is None:
-        keys = LoadedPointKeys.from_features(features_with_nans)
-    removable = ~features_with_nans["position_is_nan"].to_numpy()
-    if "edited" in features_with_nans:
-        removable |= features_with_nans["edited"].to_numpy(dtype=bool)
+        keys = LoadedPointKeys.from_features(loaded.features)
+    removable = ~loaded.features["position_is_nan"].to_numpy()
+    if "edited" in loaded.features:
+        removable |= loaded.features["edited"].to_numpy(dtype=bool)
     return removable & ~keys.present(live_frames, live_features)
 
 
 def napari_layers_to_ds(
     points_as_napari: np.ndarray,
     features: pd.DataFrame,
-    features_with_nans: pd.DataFrame,
-    attrs: dict | None = None,
+    loaded: LoadedData,
 ) -> xr.Dataset:
     """Convert napari Points layer data to a ``movement`` dataset.
 
@@ -301,14 +326,9 @@ def napari_layers_to_ds(
         with the Points layer data: one row per point, with columns
         ``individual``, ``keypoint``, ``time`` and ``confidence``
         (plus ``edited`` once any point has been dragged).
-    features_with_nans:
-        Features DataFrame derived from the original loaded dataset
-        including any NaN position data. Must include a
-        ``position_is_nan`` boolean column flagging any such points.
-    attrs
-        Attributes of the original loaded dataset (e.g.
-        ``source_software``, ``fps``, ``time_unit`` and
-        ``source_file``).
+    loaded
+        The data as loaded into napari, including the points with
+        NaN positions. Its ``attrs`` become the dataset's attributes.
 
     Returns
     -------
@@ -352,7 +372,7 @@ def napari_layers_to_ds(
     reconstructing a dataset via :func:`napari_layers_to_ds`, the input arrays
     will have no NaN (i.e. missing) coordinates.
     This function reconstructs the full dataset by restoring missing points
-    using the full coordinate structure from ``features_with_nans``.
+    using the full coordinate structure from ``loaded.features``.
 
     If a keypoint or individual has no remaining points in any frame,
     it is dropped from the returned dataset rather than kept as an
@@ -370,12 +390,12 @@ def napari_layers_to_ds(
         )
 
     # Get full coordinates from the original features with NaNs
-    time_coords = np.sort(features_with_nans["time"].unique())
+    time_coords = np.sort(loaded.features["time"].unique())
     coords = {
         "time": time_coords,
         "space": ["x", "y"],
-        "keypoint": features_with_nans["keypoint"].unique().tolist(),
-        "individual": features_with_nans["individual"].unique().tolist(),
+        "keypoint": loaded.features["keypoint"].unique().tolist(),
+        "individual": loaded.features["individual"].unique().tolist(),
     }
     # Coordinates of the variables without a space dimension
     point_coords = {k: v for k, v in coords.items() if k != "space"}
@@ -421,12 +441,12 @@ def napari_layers_to_ds(
     )
 
     removed = removed_points_mask(
-        features_with_nans,
+        loaded,
         live_frames=points_as_napari[:, 0],
         live_features=features,
     )
     removed_da = (
-        features_with_nans.assign(removed=removed)
+        loaded.features.assign(removed=removed)
         .set_index(["time", "keypoint", "individual"])["removed"]
         .to_xarray()
         .reindex(point_coords, fill_value=False)
@@ -441,7 +461,7 @@ def napari_layers_to_ds(
             "edited": edited_da,
         },
         coords=coords,
-        attrs=attrs if attrs is not None else {},
+        attrs=loaded.attrs,
     )
     # Drop keypoints/individuals with no data left; never `time`.
     # `edited` is excluded from the check: it's boolean (fill value

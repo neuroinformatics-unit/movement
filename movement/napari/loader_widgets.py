@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import xarray as xr
 from napari.layers import Points
 from napari.settings import get_settings
 from napari.utils.notifications import show_error, show_warning
@@ -27,14 +26,12 @@ from movement.io.load import (
     get_supported_source_software,
     load_dataset,
 )
-from movement.napari.convert import ds_to_napari_layers
+from movement.napari.convert import LoadedData, ds_to_napari_layers
 from movement.napari.layer_styles import BoxesStyle, PointsStyle, TracksStyle
 from movement.napari.layer_wiring import (
-    DATASET_ATTRS_KEY,
+    LOADED_DATA_KEY,
     MAX_FRAME_IDX_KEY,
-    POINTS_FEATURES_KEY,
     POINTS_LAYER_KEY,
-    POINTS_POSITION_KEY,
     TRACKS_LAYER_KEY,
     add_edits_reset_event,
     connect_viewer_callbacks,
@@ -203,75 +200,40 @@ class DataLoader(QWidget):
         # Load the dataset and convert to napari layers
         try:
             ds = load_dataset(self.file_path, self.source_software, self.fps)
-            self._format_data_for_layers(ds)
+            data, bboxes, features = ds_to_napari_layers(ds)
         except Exception as e:
             show_error(f"Failed to load dataset from '{self.file_path}': {e}")
             return
         logger.info("Converted dataset to a napari Tracks array.")
-        logger.debug(f"Tracks array shape: {self.data.shape}")
-        if self.data_bboxes is not None:
-            logger.debug(f"Shapes array shape: {self.data_bboxes.shape}")
+        logger.debug(f"Tracks array shape: {data.shape}")
+        if bboxes is not None:
+            logger.debug(f"Shapes array shape: {bboxes.shape}")
 
         # Show the dataset's fps in the spinbox
         self.fps = ds.attrs.get("fps")
         if self.fps is not None:
             self.fps_spinbox.setValue(self.fps)
 
-        # Set feature to color points, tracks and boxes by
-        self._set_common_color_feature()
-
-        # Set feature to display as text on the points layer
-        self._set_text_feature()
+        color_feature = _color_feature(features)
+        text_feature = _text_feature(features)
+        # Record which points had a NaN position originally,
+        # to reconstruct the dataset on save
+        features["position_is_nan"] = np.isnan(data).any(axis=1)
+        # Integer codes of the color feature (required for Tracks and
+        # Shapes layers)
+        codes, _ = pd.factorize(features[color_feature])
+        features[f"{color_feature}_factorized"] = codes
+        loaded = LoadedData(data=data, features=features, attrs=ds.attrs)
 
         # Add the data as a points and a tracks layers,
         # and a boxes layer if the dataset is a bounding boxes one
-        self._add_points_layer()
-        self._add_tracks_layer()
-        if self.data_bboxes is not None:
-            self._add_boxes_layer()
+        self._add_points_layer(loaded, color_feature, text_feature)
+        self._add_tracks_layer(loaded, color_feature)
+        if bboxes is not None:
+            self._add_boxes_layer(loaded, bboxes, color_feature, text_feature)
 
         # Set the frame slider position
         self._set_initial_state()
-
-    def _format_data_for_layers(self, ds: xr.Dataset) -> None:
-        """Extract data required for the creation of the napari layers."""
-        # Convert to napari arrays
-        self.data, self.data_bboxes, self.features = ds_to_napari_layers(ds)
-        self.ds_attrs = ds.attrs
-        # Find rows that do not contain NaN values
-        self.data_not_nan = ~np.any(np.isnan(self.data), axis=1)
-        # Record which points had a NaN position originally as a feature
-        # This is used to reconstruct a dataset on save
-        self.features["position_is_nan"] = ~self.data_not_nan
-
-    def _set_common_color_feature(self):
-        """Set the color feature for the Points and Tracks layers.
-
-        The color feature is set to "individual" by default,
-        If the dataset contains only one individual and "keypoint"
-        is defined as a feature, the color feature is set to "keypoint".
-        """
-        color_feature = "individual"
-        n_individuals = len(self.features["individual"].unique())
-        if n_individuals == 1 and "keypoint" in self.features:
-            color_feature = "keypoint"
-        self.color_feature = color_feature
-
-        # Factorize the color feature in the dataframe
-        # (required for Tracks and Shapes layer)
-        codes, _ = pd.factorize(self.features[self.color_feature])
-        self.color_feature_factorized = self.color_feature + "_factorized"
-        self.features[self.color_feature_factorized] = codes
-
-    def _set_text_feature(self):
-        """Set the feature to display as text on the Points layer."""
-        text_feature = "individual"
-        if (
-            "keypoint" in self.features
-            and len(self.features["keypoint"].unique()) > 1
-        ):
-            text_feature = "keypoint"
-        self.text_feature = text_feature
 
     def _set_initial_state(self):
         """Set slider at first frame and last points layer as active."""
@@ -285,35 +247,34 @@ class DataLoader(QWidget):
             ly for ly in self.viewer.layers if isinstance(ly, Points)
         ][-1]
 
-    def _add_points_layer(self):
+    def _add_points_layer(
+        self, loaded: LoadedData, color_feature: str, text_feature: str
+    ):
         """Add the tracked data to the viewer as a Points layer."""
         # Define style for points layer
         points_style = PointsStyle(name=f"points: {self.file_name}")
-        points_style.set_text_by(feature=self.text_feature)
+        points_style.set_text_by(feature=text_feature)
         points_style.set_color_by(
-            feature=self.color_feature,
-            features_df=self.features,
+            feature=color_feature,
+            features_df=loaded.features,
         )
 
-        points_features = drop_internal_features(self.features)
-        metadata = {
-            MAX_FRAME_IDX_KEY: max(self.data[:, 1]),
-            POINTS_LAYER_KEY: True,
-            POINTS_FEATURES_KEY: self.features,
-            DATASET_ATTRS_KEY: self.ds_attrs,
-        }
-        # Keep the loaded positions so edits can be reset (poses only)
-        if self.data_bboxes is None:
-            metadata[POINTS_POSITION_KEY] = self.data
+        not_nan = ~loaded.features["position_is_nan"].to_numpy()
+        # Edits can be reset for poses only
+        is_poses = "keypoint" in loaded.features
         self.points_layer = Points(
-            self.data[self.data_not_nan, 1:],
-            features=points_features.iloc[self.data_not_nan, :],
-            metadata=metadata,
+            loaded.data[not_nan, 1:],
+            features=drop_internal_features(loaded.features).iloc[not_nan, :],
+            metadata={
+                MAX_FRAME_IDX_KEY: max(loaded.data[:, 1]),
+                POINTS_LAYER_KEY: True,
+                LOADED_DATA_KEY: loaded,
+            },
             **points_style.as_kwargs(),
         )
         # Register before adding to the viewer, so widgets tracking
         # inserted layers can connect to it
-        if self.data_bboxes is None:
+        if is_poses:
             add_edits_reset_event(self.points_layer)
         self.viewer.add_layer(self.points_layer)
         self.points_layer.events.data.connect(on_points_data_changed)
@@ -321,7 +282,7 @@ class DataLoader(QWidget):
         # edit or reset
         update_range = partial(update_frame_slider_range, self.viewer)
         self.points_layer.events.data.connect(update_range)
-        if self.data_bboxes is None:
+        if is_poses:
             self.points_layer.events.edits_reset.connect(update_range)
         self.points_layer.editable = frame_axis_is_sliced(self.viewer)
 
@@ -331,52 +292,61 @@ class DataLoader(QWidget):
 
         logger.info("Added tracked dataset as a napari Points layer.")
 
-    def _add_tracks_layer(self):
+    def _add_tracks_layer(self, loaded: LoadedData, color_feature: str):
         """Add the tracked data to the viewer as a Tracks layer."""
         # Define style for tracks layer
         tracks_style = TracksStyle(
             name=f"tracks: {self.file_name}",
-            tail_length=int(max(self.data[:, 1])),
+            tail_length=int(max(loaded.data[:, 1])),
             # Set the tail length to the number of frames in the data.
             # If the value is over 300, it sets the maximum
             # tail_length in the slider to the value passed.
             # It also affects the head_length slider.
         )
 
-        tracks_style.set_color_by(feature=self.color_feature_factorized)
+        tracks_style.set_color_by(feature=f"{color_feature}_factorized")
 
         # Add data as a tracks layer
+        not_nan = ~loaded.features["position_is_nan"].to_numpy()
         self.tracks_layer = self.viewer.add_tracks(
-            self.data[self.data_not_nan, :],
-            features=self.features.iloc[self.data_not_nan, :],
-            metadata={MAX_FRAME_IDX_KEY: max(self.data[:, 1])},
+            loaded.data[not_nan, :],
+            features=loaded.features.iloc[not_nan, :],
+            metadata={MAX_FRAME_IDX_KEY: max(loaded.data[:, 1])},
             **tracks_style.as_kwargs(),
         )
         # Let the Points layer's callback find its companion Tracks layer
         self.points_layer.metadata[TRACKS_LAYER_KEY] = self.tracks_layer
         logger.info("Added tracked dataset as a napari Tracks layer.")
 
-    def _add_boxes_layer(self):
+    def _add_boxes_layer(
+        self,
+        loaded: LoadedData,
+        bboxes: np.ndarray,
+        color_feature: str,
+        text_feature: str,
+    ):
         """Add bounding boxes data to the viewer as a Shapes layer."""
         # Define style for boxes layer
         bboxes_style = BoxesStyle(
             name=f"boxes: {self.file_name}",
         )
-        bboxes_style.set_text_by(feature=self.text_feature)
+        bboxes_style.set_text_by(feature=text_feature)
         bboxes_style.set_color_by(
-            feature=self.color_feature,
-            features_df=self.features,
+            feature=color_feature,
+            features_df=loaded.features,
         )
 
-        # Cast color_feature_factorized to object dtype, to make napari treat
-        # it as categorical and avoid "looks like categorical data" warning.
-        features = self.features.iloc[self.data_not_nan, :].astype(
-            {self.color_feature_factorized: object}
+        # Cast the factorized color feature to object dtype, to make napari
+        # treat it as categorical and avoid "looks like categorical data"
+        # warning.
+        not_nan = ~loaded.features["position_is_nan"].to_numpy()
+        features = loaded.features.iloc[not_nan, :].astype(
+            {f"{color_feature}_factorized": object}
         )
         self.bboxes_layer = self.viewer.add_shapes(
-            self.data_bboxes[self.data_not_nan, :, 1:],
+            bboxes[not_nan, :, 1:],
             features=features,
-            metadata={MAX_FRAME_IDX_KEY: max(self.data_bboxes[:, 0, 1])},
+            metadata={MAX_FRAME_IDX_KEY: max(bboxes[:, 0, 1])},
             **bboxes_style.as_kwargs(),
         )
         logger.info("Added tracked dataset as a napari Shapes layer.")
@@ -390,3 +360,22 @@ class DataLoader(QWidget):
         """
         settings = get_settings()
         settings.appearance.layer_tooltip_visibility = True
+
+
+def _color_feature(features: pd.DataFrame) -> str:
+    """Return the feature to color points, tracks and boxes by.
+
+    The color feature is "individual" by default. If the dataset has only
+    one individual and a "keypoint" column (i.e. it is a poses dataset),
+    the color feature is "keypoint".
+    """
+    if features["individual"].nunique() == 1 and "keypoint" in features:
+        return "keypoint"
+    return "individual"
+
+
+def _text_feature(features: pd.DataFrame) -> str:
+    """Return the feature to display as text on the Points layer."""
+    if "keypoint" in features and features["keypoint"].nunique() > 1:
+        return "keypoint"
+    return "individual"

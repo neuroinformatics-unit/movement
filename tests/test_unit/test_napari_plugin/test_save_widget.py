@@ -7,8 +7,7 @@ from qtpy.QtGui import QCloseEvent
 from qtpy.QtWidgets import QPushButton
 
 from movement.napari.loader_widgets import (
-    DATASET_ATTRS_KEY,
-    POINTS_FEATURES_KEY,
+    LOADED_DATA_KEY,
     POINTS_LAYER_KEY,
 )
 from movement.napari.save_widget import (
@@ -45,8 +44,7 @@ def test_save_button_enabled_for_valid_points_layer(data_saver_widget):
         name="points",
         metadata={
             POINTS_LAYER_KEY: True,
-            POINTS_FEATURES_KEY: None,
-            DATASET_ATTRS_KEY: {},
+            LOADED_DATA_KEY: None,
         },
     )
     viewer.layers.selection.active = layer
@@ -65,9 +63,9 @@ def test_save_button_enabled_for_valid_points_layer(data_saver_widget):
         pytest.param(
             lambda v: v.add_points(
                 name="not from movement",
-                metadata={POINTS_FEATURES_KEY: None},
+                metadata={LOADED_DATA_KEY: None},
             ),
-            id="points_with_features_but_no_layer_key",
+            id="points_with_loaded_data_but_no_layer_key",
         ),
         pytest.param(
             lambda v: v.add_image(np.zeros((10, 10)), name="an image"),
@@ -79,8 +77,8 @@ def test_save_button_disabled_for_invalid_layer(make_layer, data_saver_widget):
     """Test that selecting a layer that is not a movement points layer
     keeps the save button disabled with the default tooltip.
 
-    The ``points_with_features_but_no_layer_key`` case guards against
-    treating the mere presence of ``POINTS_FEATURES_KEY`` (even if
+    The ``points_with_loaded_data_but_no_layer_key`` case guards against
+    treating the mere presence of ``LOADED_DATA_KEY`` (even if
     falsy/None) as a stand-in for "this layer was created by movement".
     """
     viewer = data_saver_widget.viewer
@@ -123,8 +121,7 @@ def test_save_clicked_cancelled_dialog(data_saver_widget, mocker):
         name="points",
         metadata={
             POINTS_LAYER_KEY: True,
-            POINTS_FEATURES_KEY: None,
-            DATASET_ATTRS_KEY: {},
+            LOADED_DATA_KEY: None,
         },
     )
     viewer.layers.selection.active = layer
@@ -179,7 +176,8 @@ def test_save_round_trip(
     assert out_path.exists()
     saved_ds = xr.open_dataset(out_path)
     xr.testing.assert_equal(saved_ds, ds_loaded)
-    assert saved_ds.attrs == loader.ds_attrs
+    loaded = loader.points_layer.metadata[LOADED_DATA_KEY]
+    assert saved_ds.attrs == loaded.attrs
 
 
 def test_save_failure_shows_error(
@@ -224,8 +222,7 @@ def test_close_event_disconnects_selection_signal(data_saver_widget):
         name="points",
         metadata={
             POINTS_LAYER_KEY: True,
-            POINTS_FEATURES_KEY: None,
-            DATASET_ATTRS_KEY: {},
+            LOADED_DATA_KEY: None,
         },
     )
     viewer.layers.selection.active = layer
