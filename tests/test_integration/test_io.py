@@ -90,6 +90,27 @@ def test_save_and_load_sleap_file(dataset, new_h5_file, request):
     xr.testing.assert_allclose(ds_saved, ds_loaded)
 
 
+@pytest.mark.parametrize("pad_start_frames", [True, False])
+def test_save_and_load_sleap_file_with_nonzero_start(
+    valid_poses_dataset, pad_start_frames, new_h5_file
+):
+    """Test SLEAP round-trip loading with a non-zero starting frame."""
+    frame_indices = np.array([2, 4, 7])
+    ds = valid_poses_dataset.isel(time=frame_indices).assign_coords(
+        time=frame_indices
+    )
+    first_frame = 0 if pad_start_frames else frame_indices[0]
+    expected = ds.reindex(time=np.arange(first_frame, frame_indices[-1] + 1))
+
+    save_poses.to_sleap_analysis_file(
+        ds, new_h5_file, pad_start_frames=pad_start_frames
+    )
+    ds_loaded = load_poses.from_sleap_file(new_h5_file)
+
+    xr.testing.assert_allclose(ds_loaded.position, expected.position)
+    np.testing.assert_array_equal(ds_loaded.time, expected.time)
+
+
 @pytest.mark.parametrize(
     "sleap_h5_file, fps",
     [
