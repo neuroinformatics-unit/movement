@@ -854,7 +854,7 @@ def drawing_regions(out: Path) -> Path:
     layer = gui.layer("regions")
     for corners in open_arms.values():
         layer.add_rectangles(corners)
-    layer.properties = {"name": list(open_arms)}
+    layer.features = {"name": list(open_arms)}
     layer.mode = "add_rectangle"
     layer.selected_data = {0}
     gui.viewer.scene.camera.center = (517, 655)
@@ -1142,7 +1142,7 @@ def point_rows(points, frame: int, individual: str | None = None):
     """Return the points layer rows in ``frame`` (of one individual)."""
     rows = points.data[:, 0] == frame
     if individual is not None:
-        rows &= points.properties["individual"] == individual
+        rows &= points.features["individual"].to_numpy() == individual
     return np.flatnonzero(rows)
 
 

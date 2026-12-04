@@ -152,11 +152,11 @@ def test_rois_to_napari_shapes_output(
     rois = [request.getfixturevalue(f) for f in roi_fixtures]
     result = rois_to_napari_shapes(rois)
 
-    assert set(result.keys()) == {"data", "shape_type", "properties"}
+    assert set(result.keys()) == {"data", "shape_type", "features"}
     assert result["shape_type"] == expected_shape_types
     assert len(result["data"]) == len(rois)
     assert all(arr.shape[1] == 2 for arr in result["data"])
-    assert result["properties"]["name"] == [roi.name for roi in rois]
+    assert result["features"]["name"] == [roi.name for roi in rois]
 
 
 # ===========================================================================
@@ -303,7 +303,7 @@ def test_napari_shapes_layer_to_rois_empty_layer():
 
 
 @pytest.mark.parametrize(
-    ["properties", "expected_names"],
+    ["features", "expected_names"],
     [
         pytest.param(
             {"name": ["sq", "pth"]},
@@ -318,18 +318,18 @@ def test_napari_shapes_layer_to_rois_empty_layer():
         pytest.param(
             {},
             ["Un-named region", "Un-named region"],
-            id="absent name property uses default",
+            id="absent name feature uses default",
         ),
     ],
 )
 def test_napari_shapes_layer_to_rois_output(
-    square_yx, path_yx, properties, expected_names
+    square_yx, path_yx, features, expected_names
 ):
     """Returns one RoI per shape with the correct type, name, and order."""
     layer = Shapes(
         [square_yx, path_yx],
         shape_type=["polygon", "path"],
-        properties=properties,
+        features=features,
     )
     rois = napari_shapes_layer_to_rois(layer)
     assert [type(roi) for roi in rois] == [PolygonOfInterest, LineOfInterest]
