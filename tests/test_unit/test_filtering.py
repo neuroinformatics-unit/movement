@@ -128,6 +128,24 @@ class TestFilteringValidDataset:
         xr.testing.assert_allclose(position_filtered, position)
 
 
+def test_interpolate_over_time_uses_time_coordinate():
+    """Interpolated values must follow the ``time`` coordinate, not the
+    sample index, when samples are unevenly spaced in time.
+    """
+    da = xr.DataArray(
+        np.array([0.0, np.nan, 100.0]).reshape(3, 1, 1, 1),
+        dims=("time", "space", "keypoints", "individuals"),
+        coords={"time": [0.0, 1.0, 10.0]},
+    )
+    # time=1.0 is 10% of the way from 0.0 to 10.0, so the gap fills
+    # with 10.0, not the index-based midpoint 50.0
+    result = interpolate_over_time(da)
+    assert result.isel(time=1).values.item() == pytest.approx(10.0)
+    # max_gap still counts consecutive NaNs in samples
+    result_limited = interpolate_over_time(da, max_gap=0)
+    assert np.isnan(result_limited.isel(time=1).values.item())
+
+
 @pytest.mark.parametrize(
     "valid_dataset_with_nan",
     list_valid_datasets_with_nans,
