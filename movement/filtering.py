@@ -1,7 +1,9 @@
 """Filter and interpolate tracks in ``movement`` datasets."""
 
+import warnings
 from typing import Any, Literal
 
+import numpy as np
 import xarray as xr
 from scipy import signal
 from xarray.core.types import InterpOptions
@@ -119,6 +121,25 @@ def interpolate_over_time(
 
     Notes
     -----
+    Interpolation is performed over the sample index along the ``time``
+    dimension, not over the values of the ``time`` coordinate
+    (i.e. :meth:`xarray.DataArray.interpolate_na` is called with
+    ``use_coordinate=False``). This assumes that the samples are evenly
+    spaced in time, which is the case for data recorded at a constant
+    frame rate without dropped frames.
+
+    If the ``time`` coordinate is unevenly spaced (e.g. due to dropped
+    frames or a variable acquisition rate), the interpolated values may not
+    reflect the actual timestamps. For example, a NaN at ``time=1`` between
+    the values 0 at ``time=0`` and 100 at ``time=10`` is filled with 50
+    (the midpoint in sample index), rather than 10. A :class:`UserWarning`
+    is emitted if any value is filled in such data. To obtain values
+    consistent with the timestamps, either resample the data to an evenly
+    spaced time grid before calling this function, or call
+    :meth:`xarray.DataArray.interpolate_na` directly with
+    ``use_coordinate=True``. Note that in the latter case ``max_gap`` is
+    expressed in units of the ``time`` coordinate, not in samples.
+
     The ``max_gap`` parameter differs slightly from that in
     :meth:`xarray.DataArray.interpolate_na`, in which the gap size
     is defined as the difference between the ``time`` coordinate values
@@ -132,6 +153,23 @@ def interpolate_over_time(
         max_gap=max_gap + 1 if max_gap is not None else None,
         **kwargs,
     )
+    # Only warn if values were actually filled (e.g. not if all NaNs are
+    # at the edges, or in gaps longer than max_gap)
+    if _has_uneven_time_spacing(data) and bool(
+        (data.isnull() & data_interpolated.notnull()).any()
+    ):
+        warnings.warn(
+            "The 'time' coordinate is unevenly spaced, but "
+            "interpolate_over_time interpolates over sample indices, not "
+            "time values, so the filled values may be inaccurate. To "
+            "interpolate based on time values, resample the data to an "
+            "evenly spaced time grid first, or use "
+            "xarray.DataArray.interpolate_na(dim='time', "
+            "use_coordinate=True), where max_gap is in time units.",
+            UserWarning,
+            # Point to the caller, skipping the ``log_to_attrs`` wrapper
+            stacklevel=3,
+        )
     if print_report:
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_interpolated, "output"))
@@ -312,3 +350,47 @@ def savgol_filter(
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_smoothed, "output"))
     return data_smoothed
+
+
+def _has_uneven_time_spacing(data: xr.DataArray, rtol: float = 1e-3) -> bool:
+    """Check whether the ``time`` coordinate is unevenly spaced.
+
+    The check is conservative: it returns ``False`` whenever spacing cannot
+    be reliably assessed, i.e. if there is no ``time`` coordinate, fewer
+    than three time points (so no interior point to interpolate), a
+    coordinate that is neither numeric nor ``datetime64``/``timedelta64``
+    (e.g. ``cftime`` objects), or missing values (NaN or NaT) in it.
+
+    Parameters
+    ----------
+    data
+        The input data array.
+    rtol
+        Relative tolerance used to compare each time step to the first one.
+        The default (``1e-3``) ignores floating-point round-off and
+        negligible timestamp jitter, while flagging e.g. dropped frames.
+
+    Returns
+    -------
+    bool
+        ``True`` if the time steps are not all equal within ``rtol``.
+
+    """
+    if "time" not in data.coords or data.sizes.get("time", 0) < 3:
+        return False
+    time = np.asarray(data.coords["time"].values)
+    kind = time.dtype.kind
+    if kind in "mM":  # datetime64 or timedelta64
+        if np.isnat(time).any():
+            return False
+        # Integer counts in the coordinate's own unit, which avoids
+        # overflow from unit conversion (e.g. long spans in seconds to ns)
+        time = time.astype(np.int64)
+    elif kind == "u":  # avoid unsigned wrap-around for decreasing values
+        time = time.astype(np.float64)
+    elif kind not in "if":
+        return False
+    steps = np.diff(time).astype(np.float64)
+    if not np.isfinite(steps).all():
+        return False
+    return not np.allclose(steps, steps[0], rtol=rtol, atol=0)
