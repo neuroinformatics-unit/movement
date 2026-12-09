@@ -12,7 +12,9 @@ pytestmark = pytest.mark.filterwarnings(
 )
 
 
-def test_draw_save_analyse_load(make_napari_viewer_proxy, mocker, tmp_path):
+def test_draw_save_analyse_load(
+    headless_napari_viewer, qapp, mocker, tmp_path
+):
     """Test the full napari-to-Python RoI workflow.
 
     1. Draw shapes in napari (polygon + path on a RegionsWidget layer).
@@ -22,7 +24,7 @@ def test_draw_save_analyse_load(make_napari_viewer_proxy, mocker, tmp_path):
     5. Load the GeoJSON back into napari and verify the roundtrip.
     """
     # 1. Set up widget and draw shapes in napari
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     widget = RegionsWidget(viewer)
 
     polygon_data = [[0, 0], [0, 10], [10, 10], [10, 0]]
