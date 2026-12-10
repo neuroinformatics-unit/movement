@@ -124,23 +124,35 @@ class TestSaveDataset:
                 valid_poses_dataset, file_path, target_software="movement"
             )
 
-    @pytest.mark.parametrize("loader", [load_poses, load_bboxes])
-    def test_save_netcdf_without_source_software(self, loader, tmp_path):
-        """Test that a dataset created with ``from_numpy`` without
-        ``source_software`` can be saved to netCDF and loaded back.
+    @pytest.mark.parametrize(
+        "make_dataset",
+        [
+            pytest.param(
+                lambda: load_poses.from_numpy(
+                    np.zeros((3, 2, 1, 1)), np.ones((3, 1, 1))
+                ),
+                id="poses",
+            ),
+            pytest.param(
+                lambda: load_bboxes.from_numpy(
+                    np.zeros((3, 2, 1)), np.ones((3, 2, 1)), np.ones((3, 1))
+                ),
+                id="bboxes",
+            ),
+        ],
+    )
+    def test_save_netcdf_without_optional_attrs(self, make_dataset, tmp_path):
+        """Test that a dataset created with ``from_numpy`` without the
+        optional ``source_software`` and ``fps`` can be saved to netCDF
+        and loaded back, with those attributes still absent.
         """
-        position = np.zeros((3, 2, 1, 1))
-        if loader is load_poses:
-            ds = loader.from_numpy(position, np.ones((3, 1, 1)))
-        else:
-            ds = loader.from_numpy(
-                position[:, :, 0], np.ones((3, 2, 1)), np.ones((3, 1))
-            )
-        assert "source_software" not in ds.attrs
+        optional_attrs = {"source_software", "fps"}
+        ds = make_dataset()
+        assert optional_attrs.isdisjoint(ds.attrs)
         file_path = tmp_path / "dataset.nc"
         save.save_dataset(ds, file_path)
         loaded = load_dataset(file_path, source_software="movement")
-        assert "source_software" not in loaded.attrs
+        assert optional_attrs.isdisjoint(loaded.attrs)
 
     def test_save_netcdf_default_target_software(
         self, valid_poses_dataset, tmp_path
