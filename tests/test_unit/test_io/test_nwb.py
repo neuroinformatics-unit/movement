@@ -34,6 +34,21 @@ def test_ds_to_pose_and_skeletons(valid_poses_dataset):
     assert skeletons.skeletons["skeleton_id_0"].subject.subject_id == "id_0"
 
 
+def test_ds_to_pose_and_skeletons_without_source_software(
+    valid_poses_dataset,
+):
+    """Test that a dataset without ``source_software`` can be converted,
+    and the description doesn't mention the unknown software.
+    """
+    ds = valid_poses_dataset.sel(individual="id_0")
+    del ds.attrs["source_software"]
+    pose_estimation, _ = _ds_to_pose_and_skeletons(
+        ds, subject=Subject(subject_id="id_0")
+    )
+    assert pose_estimation.source_software is None
+    assert "using" not in pose_estimation.description
+
+
 def test_ds_to_pose_and_skeletons_invalid(valid_poses_dataset):
     """Test the conversion of a poses dataset with more than one
     individual to ``ndx_pose`` PoseEstimation and Skeletons raises
