@@ -405,6 +405,124 @@ def test_to_sleap_analysis_file_confidence_scores(
 
 
 @pytest.mark.parametrize(
+    "dataset",
+    [
+        "valid_poses_dataset",
+        "valid_poses_dataset_with_individual_wise_confidence",
+    ],
+)
+@pytest.mark.parametrize("frame_indices", [[2, 3, 4], [2, 4, 7]])
+@pytest.mark.parametrize("pad_start_frames", [True, False])
+def test_to_sleap_analysis_file_frame_range(
+    dataset,
+    frame_indices,
+    pad_start_frames,
+    new_h5_file,
+    request,
+):
+    """Test SLEAP export frame ranges, gaps, occupancy, and confidence."""
+    ds = request.getfixturevalue(dataset).isel(time=frame_indices)
+    ds = ds.assign_coords(time=np.asarray(frame_indices))
+    first_output_frame = 0 if pad_start_frames else frame_indices[0]
+    output_frames = np.arange(first_output_frame, frame_indices[-1] + 1)
+    output_rows = np.asarray(frame_indices) - first_output_frame
+
+    save_poses.to_sleap_analysis_file(
+        ds, new_h5_file, pad_start_frames=pad_start_frames
+    )
+
+    with h5py.File(new_h5_file, "r") as f:
+        n_frames = {
+            key: f[key].shape[-1]
+            for key in ["tracks", "point_scores", "instance_scores"]
+        }
+        n_frames["track_occupancy"] = f["track_occupancy"].shape[0]
+        assert set(n_frames.values()) == {len(output_frames)}
+
+        tracks = f["tracks"][:]
+        expected_tracks = ds.position.data.transpose(3, 1, 2, 0)
+        np.testing.assert_allclose(
+            tracks[..., output_rows], expected_tracks, equal_nan=True
+        )
+        missing_rows = np.setdiff1d(np.arange(len(output_frames)), output_rows)
+        np.testing.assert_array_equal(
+            np.isnan(tracks[..., missing_rows]), True
+        )
+
+        expected_occupancy = (
+            ds.position.notnull().any(["space", "keypoint"]).values.astype(int)
+        )
+        np.testing.assert_array_equal(
+            f["track_occupancy"][output_rows], expected_occupancy
+        )
+        np.testing.assert_array_equal(f["track_occupancy"][missing_rows], 0)
+
+        if "keypoint" in ds.confidence.dims:
+            confidence = f["point_scores"][:]
+            expected_confidence = ds.confidence.data.T
+        else:
+            confidence = f["instance_scores"][:]
+            expected_confidence = ds.confidence.data.T
+        np.testing.assert_allclose(
+            confidence[..., output_rows], expected_confidence, equal_nan=True
+        )
+        np.testing.assert_array_equal(
+            np.isnan(confidence[..., missing_rows]), True
+        )
+
+
+def test_to_sleap_analysis_file_pads_start_frames_by_default(
+    valid_poses_dataset, new_h5_file
+):
+    """Test that SLEAP export pads non-zero starting frames by default."""
+    ds = valid_poses_dataset.isel(time=[2, 4, 7]).assign_coords(time=[2, 4, 7])
+    save_poses.to_sleap_analysis_file(ds, new_h5_file)
+
+    with h5py.File(new_h5_file, "r") as f:
+        assert f["tracks"].shape[-1] == 8
+        np.testing.assert_allclose(
+            f["tracks"][..., [2, 4, 7]],
+            ds.position.data.transpose(3, 1, 2, 0),
+        )
+
+
+@pytest.mark.parametrize("pad_start_frames", [True, False])
+@pytest.mark.parametrize("fps", [None, 30])
+def test_to_sleap_analysis_file_roundtrip_frame_mapping(
+    valid_poses_dataset, pad_start_frames, fps, new_h5_file
+):
+    """Test that SLEAP export and import preserve frame/time mapping."""
+    frame_indices = np.array([2, 4, 7])
+    ds = valid_poses_dataset.isel(time=frame_indices)
+    if fps is None:
+        ds = ds.assign_coords(time=frame_indices)
+        output_frames = np.arange(
+            0 if pad_start_frames else frame_indices[0], frame_indices[-1] + 1
+        )
+        expected_time = output_frames
+        original_time = frame_indices
+    else:
+        ds = ds.assign_coords(time=frame_indices / fps).assign_attrs(
+            fps=fps, time_unit="seconds"
+        )
+        output_frames = np.arange(
+            0 if pad_start_frames else frame_indices[0], frame_indices[-1] + 1
+        )
+        expected_time = output_frames / fps
+        original_time = frame_indices / fps
+
+    save_poses.to_sleap_analysis_file(
+        ds, new_h5_file, pad_start_frames=pad_start_frames
+    )
+    ds_loaded = load_poses.from_sleap_file(new_h5_file, fps=fps)
+    expected = ds.assign_coords(time=original_time).reindex(time=expected_time)
+
+    np.testing.assert_allclose(ds_loaded.time.values, expected_time)
+    xr.testing.assert_allclose(ds_loaded.position, expected.position)
+    xr.testing.assert_allclose(ds_loaded.confidence, expected.confidence)
+
+
+@pytest.mark.parametrize(
     "invalid_poses_dataset, expected_exception",
     invalid_poses_datasets_and_exceptions,
 )
