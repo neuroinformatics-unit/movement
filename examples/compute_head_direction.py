@@ -11,7 +11,6 @@ Compute the head direction vector and angle using different methods.
 # For interactive plots: install ipympl with `pip install ipympl` and uncomment
 # the following line in your notebook
 # %matplotlib widget
-import numpy as np
 from matplotlib import pyplot as plt
 
 from movement import sample_data
@@ -19,7 +18,7 @@ from movement.kinematics import (
     compute_forward_vector,
     compute_forward_vector_angle,
 )
-from movement.plots import plot_centroid_trajectory
+from movement.plots import plot_centroid_trajectory, plot_polar_histogram
 from movement.utils.vector import cart2pol, pol2cart
 
 # %%
@@ -316,51 +315,8 @@ print(forward_vector_angle)
 # -------------------------------
 # We can compare the head direction angles computed from the two methods,
 # i.e. the polar angle ``phi`` of the head-to-snout vector and the polar angle
-# of the forward vector, by plotting their histograms in polar coordinates.
-# First, let's define a custom plotting function that will help us with this.
-
-
-def plot_polar_histogram(da, bin_width_deg=15, ax=None):
-    """Plot a polar histogram of the data in the given DataArray.
-
-    Parameters
-    ----------
-    da : xarray.DataArray
-        A DataArray containing angle data in radians.
-    bin_width_deg : int, optional
-        Width of the bins in degrees.
-    ax : matplotlib.axes.Axes, optional
-        The axes on which to plot the histogram.
-
-    """
-    n_bins = int(360 / bin_width_deg)
-
-    if ax is None:
-        fig, ax = plt.subplots(  # initialise figure with polar projection
-            1, 1, figsize=(5, 5), subplot_kw={"projection": "polar"}
-        )
-    else:
-        fig = ax.figure  # or use the provided axes
-
-    # plot histogram using xarray's built-in histogram function
-    da.plot.hist(
-        bins=np.linspace(-np.pi, np.pi, n_bins + 1), ax=ax, density=True
-    )
-
-    # axes settings
-    ax.set_theta_direction(-1)  # theta increases in clockwise direction
-    ax.set_theta_offset(0)  # set zero at the right
-    ax.set_xlabel("")  # remove default x-label from xarray's plot.hist()
-
-    # set xticks to match the phi values in degrees
-    n_xtick_edges = 9
-    ax.set_xticks(np.linspace(0, 2 * np.pi, n_xtick_edges)[:-1])
-    xticks_in_deg = (
-        list(range(0, 180 + 45, 45)) + list(range(0, -180, -45))[-1:0:-1]
-    )
-    ax.set_xticklabels([str(t) + "\N{DEGREE SIGN}" for t in xticks_in_deg])
-
-    return fig, ax
+# of the forward vector, by plotting their histograms in polar coordinates
+# using :func:`movement.plots.plot_polar_histogram`.
 
 
 # %%
