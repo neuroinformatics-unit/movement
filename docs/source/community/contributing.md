@@ -700,7 +700,7 @@ and is structured as follows:
 - {mod}`movement.napari.layer_styles`: dataclasses that encapsulate visual
   properties for each layer type.
 - {mod}`movement.napari.convert`: functions for converting `movement`
-  datasets into the NumPy arrays and properties DataFrames
+  datasets into the NumPy arrays and features DataFrames
   that `napari` layer constructors expect.
 
 If your changes affect how the GUI looks, remember to also
@@ -717,7 +717,7 @@ only guaranteed to run while that widget is alive
 Use this rule of thumb:
 
 - If the callback **mutates layer or viewer state** (layer data,
-  properties, symbols, `editable`, the frame slider range), put it in
+  features, symbols, `editable`, the frame slider range), put it in
   `layer_wiring`. That state is part of the user's work and may be saved
   to a file later, so it must outlive the widget.
 - If the callback **only refreshes a widget's own UI** (a dropdown, a
@@ -755,7 +755,7 @@ The three components are:
 - `RegionsTableModel` (subclasses
   [`QAbstractTableModel`](qt6:qabstracttablemodel.html)):
   wraps a `napari` [shapes layer](napari:howtos/layers/shapes.html) and
-  exposes its data to Qt (i.e., region names from `layer.properties["name"]`
+  exposes its data to Qt (i.e., region names from `layer.features["name"]`
   and shape types). It listens to `napari` layer
   [events](napari:guides/events_reference.html) and emits Qt signals
   when the data changes.

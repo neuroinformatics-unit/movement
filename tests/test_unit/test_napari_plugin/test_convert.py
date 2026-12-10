@@ -120,7 +120,7 @@ def valid_bboxes_confidence_with_all_nan(valid_bboxes_dataset):
 )
 def test_valid_poses_dataset_to_napari_arrays(ds_dataset, request):
     """Test that the conversion from movement dataset to napari
-    tracks returns the expected data and properties.
+    tracks returns the expected data and features.
     """
     # Combine parametrized inputs into the name of the fixture to test
     ds_name = f"valid_poses_{ds_dataset}"
@@ -132,8 +132,8 @@ def test_valid_poses_dataset_to_napari_arrays(ds_dataset, request):
     n_tracks = n_individuals * n_keypoints  # total tracked points
 
     # Convert the dataset to a napari Tracks array, napari Shapes array
-    # (will be None for a poses datasets) and properties dataframe
-    napari_tracks, napari_bboxes, properties_df = ds_to_napari_layers(ds)
+    # (will be None for a poses datasets) and features dataframe
+    napari_tracks, napari_bboxes, features_df = ds_to_napari_layers(ds)
 
     # Iterate over individuals and keypoints to extract positions and
     # confidence values.
@@ -155,8 +155,8 @@ def test_valid_poses_dataset_to_napari_arrays(ds_dataset, request):
     )
     expected_frame_ids = expected_tracks[:, 1]
 
-    # Generate expected properties DataFrame
-    expected_properties_df = pd.DataFrame(
+    # Generate expected features DataFrame
+    expected_features_df = pd.DataFrame(
         {
             "individual": np.repeat(
                 ds.individual.values.repeat(n_keypoints), n_frames
@@ -177,8 +177,8 @@ def test_valid_poses_dataset_to_napari_arrays(ds_dataset, request):
     np.testing.assert_allclose(napari_tracks, expected_tracks, equal_nan=True)
     assert napari_bboxes is None
 
-    # Assert that the properties DataFrame matches the expected one
-    assert_frame_equal(properties_df, expected_properties_df)
+    # Assert that the features DataFrame matches the expected one
+    assert_frame_equal(features_df, expected_features_df)
 
 
 @pytest.mark.parametrize(
@@ -194,7 +194,7 @@ def test_valid_poses_dataset_to_napari_arrays(ds_dataset, request):
 )
 def test_valid_bboxes_dataset_to_napari_arrays(ds_dataset, request):
     """Test that the conversion from movement dataset to napari
-    tracks returns the expected data and properties.
+    tracks returns the expected data and features.
     """
     # Combine parametrized inputs into the name of the fixture to test
     ds_name = f"valid_bboxes_{ds_dataset}"
@@ -206,8 +206,8 @@ def test_valid_bboxes_dataset_to_napari_arrays(ds_dataset, request):
     n_tracks = n_individuals * n_keypoints  # total tracked points
 
     # Convert the dataset to a napari Tracks array, napari Shapes array
-    # and properties dataframe
-    napari_tracks, napari_bboxes, properties_df = ds_to_napari_layers(ds)
+    # and features dataframe
+    napari_tracks, napari_bboxes, features_df = ds_to_napari_layers(ds)
 
     # Iterate over individuals and keypoints to extract positions and
     # confidence, height and width values.
@@ -230,8 +230,8 @@ def test_valid_bboxes_dataset_to_napari_arrays(ds_dataset, request):
         y_coords, x_coords, heights, widths, n_tracks, n_frames
     )
 
-    # Generate expected properties DataFrame
-    expected_properties_df = pd.DataFrame(
+    # Generate expected features DataFrame
+    expected_features_df = pd.DataFrame(
         {
             "individual": np.repeat(
                 ds.individual.values.repeat(n_keypoints), n_frames
@@ -245,10 +245,10 @@ def test_valid_bboxes_dataset_to_napari_arrays(ds_dataset, request):
     np.testing.assert_allclose(napari_tracks, expected_tracks, equal_nan=True)
     np.testing.assert_allclose(napari_bboxes, expected_bboxes, equal_nan=True)
 
-    # Assert that the properties DataFrame matches the expected one
+    # Assert that the features DataFrame matches the expected one
     assert_frame_equal(
-        properties_df,
-        expected_properties_df,
+        features_df,
+        expected_features_df,
     )
 
 
@@ -312,21 +312,22 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
     """
     ds_name = f"valid_poses_{ds_dataset}"
     ds = request.getfixturevalue(ds_name)
-    napari_tracks, _, properties_with_nan = ds_to_napari_layers(ds)
+    napari_tracks, _, features_with_nan = ds_to_napari_layers(ds)
 
     # simulate loader widget filtering of nans
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    properties_with_nan["position_is_nan"] = ~valid_point_mask
+    features_with_nan["position_is_nan"] = ~valid_point_mask
 
     # napari_tracks is shape (N,4): (track_id, frame, y, x)
     # but our function is expecting the points layer (N,3): (frame, y, x)
     # the loader widget converts tracks layers to points layer by
     # dropping the track_id column
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
+    # napari layer features are a DataFrame with one row per live point
+    features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, properties, properties_with_nan, attrs=ds.attrs
+        napari_points, features, features_with_nan, attrs=ds.attrs
     )
 
     xr.testing.assert_equal(
@@ -378,14 +379,20 @@ def test_napari_layers_to_ds(
     loader = loaded_data_loader(filepath, ds_loaded)
 
     # Convert data in napari point layer to a movement dataset
+    features_before = loader.points_layer.features.copy()
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.properties,  # dict
-        properties_with_nans=loader.properties,
+        features=loader.points_layer.features,
+        features_with_nans=loader.features,
         attrs=ds_loaded.attrs,
     )
 
     xr.testing.assert_equal(ds, _nan_confidence_at_nan_pos(ds_loaded))
+    # The live layer's features are not modified (e.g. no `edited` column
+    # is added to them when no point has been dragged yet)
+    pd.testing.assert_frame_equal(
+        loader.points_layer.features, features_before
+    )
 
 
 def test_napari_layers_to_ds_bboxes_not_implemented():
@@ -396,8 +403,8 @@ def test_napari_layers_to_ds_bboxes_not_implemented():
     ):
         napari_layers_to_ds(
             points_as_napari=np.empty((0, 3)),
-            properties={"individual": np.array([])},
-            properties_with_nans=pd.DataFrame(),
+            features=pd.DataFrame({"individual": []}),
+            features_with_nans=pd.DataFrame(),
         )
 
 
@@ -418,12 +425,12 @@ def test_missing_edited_flags_load_as_false(valid_poses_dataset, dtype):
     ds["edited"].loc[{**edited_point, "time": 1}] = False
 
     # Convert the dataset to napari layers
-    _, _, properties_df = ds_to_napari_layers(ds)
+    _, _, features_df = ds_to_napari_layers(ds)
 
-    # Check that the ``edited`` property column is boolean
+    # Check that the ``edited`` feature column is boolean
     # and that the NaN values are treated as False
-    assert properties_df["edited"].dtype == bool
-    edited_rows = properties_df[properties_df["edited"]]
+    assert features_df["edited"].dtype == bool
+    edited_rows = features_df[features_df["edited"]]
     assert edited_rows[list(edited_point)].to_dict("records") == [edited_point]
 
 
@@ -465,8 +472,8 @@ def test_edited_pose_napari_layers(
 
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.properties,
-        properties_with_nans=loader.properties,
+        features=loader.points_layer.features,
+        features_with_nans=loader.features,
         attrs=ds_loaded.attrs,
     )
     # check if `edited` is boolean
@@ -528,25 +535,26 @@ def test_dragged_point_round_trip(
 
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.properties,
-        properties_with_nans=loader.properties,
+        features=loader.points_layer.features,
+        features_with_nans=loader.features,
         attrs=ds_loaded.attrs,
     )
     assert "edited" in ds
 
     # Load the previously-edited dataset back into napari layers.
-    napari_tracks, _, properties_with_nan = ds_to_napari_layers(ds)
-    assert "edited" in properties_with_nan.columns
+    napari_tracks, _, features_with_nan = ds_to_napari_layers(ds)
+    assert "edited" in features_with_nan.columns
 
     # Simulate the loader widget filtering out NaN position rows, then
     # convert back to a dataset again.
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    properties_with_nan["position_is_nan"] = ~valid_point_mask
+    features_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
+    # napari layer features are a DataFrame with one row per live point
+    features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, properties, properties_with_nan, attrs=ds.attrs
+        napari_points, features, features_with_nan, attrs=ds.attrs
     )
 
     assert reconstructed_ds["edited"].dtype == bool
@@ -565,7 +573,7 @@ def test_removed_point_round_trip(
     Mirrors :func:`test_dragged_point_round_trip`, but the point is
     removed instead of moved. On reload the removed point is a NaN row,
     absent from the live layer, so its flag must come from the loaded
-    properties rather than from the live ones.
+    features rather than from the live ones.
     """
     if nan_location is None:
         filepath, ds_loaded = valid_poses_path_and_ds
@@ -574,29 +582,30 @@ def test_removed_point_round_trip(
             nan_location
         )
     loader = loaded_data_loader(filepath, ds_loaded)
-    points, properties = _remove_points(
+    points, features = _remove_points(
         loader,
         {"time": [2], "individual": ["id_0"], "keypoint": ["centroid"]},
     )
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
-        properties_with_nans=loader.properties,
+        features=features,
+        features_with_nans=loader.features,
         attrs=ds_loaded.attrs,
     )
     assert ds["edited"].sel(time=2, individual="id_0", keypoint="centroid")
 
     # Load the dataset back into napari layers, filter out NaN position
     # rows as the loader widget does, and convert back again.
-    napari_tracks, _, properties_with_nan = ds_to_napari_layers(ds)
+    napari_tracks, _, features_with_nan = ds_to_napari_layers(ds)
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    properties_with_nan["position_is_nan"] = ~valid_point_mask
+    features_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
+    # napari layer features are a DataFrame with one row per live point
+    features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, properties, properties_with_nan, attrs=ds.attrs
+        napari_points, features, features_with_nan, attrs=ds.attrs
     )
 
     xr.testing.assert_equal(reconstructed_ds, ds)
@@ -618,18 +627,19 @@ def _remove_points(loader, target):
     """Simulate napari deleting every point matching ``target`` (as
     produced by :func:`_target_points_to_remove`) from the live Points
     layer, dropping the matching rows from both ``points_layer.data``
-    and ``points_layer.properties`` and returning the shrunk arrays.
+    and ``points_layer.features`` and returning the shrunk data.
     """
-    live_props = loader.points_layer.properties
+    live_features = loader.points_layer.features
     remove_mask = (
-        np.isin(live_props["time"], target["time"])
-        & np.isin(live_props["individual"], target["individual"])
-        & np.isin(live_props["keypoint"], target["keypoint"])
-    )
+        live_features["time"].isin(target["time"])
+        & live_features["individual"].isin(target["individual"])
+        & live_features["keypoint"].isin(target["keypoint"])
+    ).to_numpy()
     keep_mask = ~remove_mask
     points = loader.points_layer.data[keep_mask]
-    properties = {key: value[keep_mask] for key, value in live_props.items()}
-    return points, properties
+    # napari resets the features index when points are removed
+    features = live_features[keep_mask].reset_index(drop=True)
+    return points, features
 
 
 @pytest.mark.parametrize(
@@ -684,12 +694,12 @@ def test_removed_pose_napari_layers_restores_nans(
         )
     loader = loaded_data_loader(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
-        properties_with_nans=loader.properties,
+        features=features,
+        features_with_nans=loader.features,
         attrs=ds_expected.attrs,
     )
 
@@ -740,7 +750,7 @@ def test_removed_point_marked_edited(
 
     Mirrors :func:`test_edited_pose_napari_layers`, but the point is
     deleted rather than dragged. Unlike a drag, there is no live row
-    left in the Points layer to carry an ``edited`` property once the
+    left in the Points layer to carry an ``edited`` feature once the
     point is removed, so :func:`napari_layers_to_ds` must recover the
     flag from the point's confidence value instead: it was real before
     removal, and is missing (reconstructed as NaN) afterwards.
@@ -754,12 +764,12 @@ def test_removed_point_marked_edited(
         "keypoint": ["centroid"],
     }
     target = _target_points_to_remove(removed_point, ds_expected)
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
-        properties_with_nans=loader.properties,
+        features=features,
+        features_with_nans=loader.features,
         attrs=ds_expected.attrs,
     )
     # check if `edited` is boolean
@@ -810,15 +820,15 @@ def test_removed_pose_napari_layers_drops_empty_coord(
     filepath, ds_expected = valid_poses_path_and_ds
     loader = loaded_data_loader(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
-        properties=properties,
-        properties_with_nans=loader.properties,
+        features=features,
+        features_with_nans=loader.features,
         attrs=ds_expected.attrs,
     )
-    # No point was ever dragged, so the live properties never gained an
+    # No point was ever dragged, so the live features never gained an
     # `edited` key: deletion alone does not add the variable.
     assert "edited" not in ds
 
@@ -860,15 +870,15 @@ def test_removed_pose_napari_layers_empty_ds(
     target = _target_points_to_remove(
         {"time": "all", "individual": "all", "keypoint": "all"}, ds_expected
     )
-    points, properties = _remove_points(loader, target)
+    points, features = _remove_points(loader, target)
 
     with pytest.raises(
         ValueError, match="No points found in the napari layer"
     ):
         napari_layers_to_ds(
             points_as_napari=points,
-            properties=properties,
-            properties_with_nans=loader.properties,
+            features=features,
+            features_with_nans=loader.features,
             attrs=ds_expected.attrs,
         )
 
@@ -891,13 +901,13 @@ def test_never_detected_keypoint_dropped_on_round_trip(
     loader = loaded_data_loader(filepath, ds_in)
 
     # The keypoint survives loading; it is lost only on conversion back.
-    assert "left" in loader.properties["keypoint"].unique()
+    assert "left" in loader.features["keypoint"].unique()
 
     # No edits: hand the live layers straight back.
     ds_out = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
-        properties=loader.points_layer.properties,
-        properties_with_nans=loader.properties,
+        features=loader.points_layer.features,
+        features_with_nans=loader.features,
         attrs=ds_in.attrs,
     )
 

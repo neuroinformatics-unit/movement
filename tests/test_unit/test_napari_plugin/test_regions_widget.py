@@ -62,7 +62,7 @@ def regions_widget_with_layer(regions_widget, two_polygons):
     """Return a RegionsWidget and a shapes layer with 2 regions."""
     viewer = regions_widget.viewer
     layer = add_regions_layer(viewer, two_polygons, shape_type="polygon")
-    layer.properties = {
+    layer.features = {
         "name": [DEFAULT_REGION_NAME, f"{DEFAULT_REGION_NAME}_1"]
     }
     return regions_widget, layer
@@ -73,7 +73,7 @@ def regions_widget_with_duplicate_names(regions_widget, two_polygons):
     """Return a RegionsWidget and a shapes layer with duplicate names."""
     viewer = regions_widget.viewer
     layer = add_regions_layer(viewer, two_polygons, shape_type="polygon")
-    layer.properties = {"name": ["arena", "arena"]}
+    layer.features = {"name": ["arena", "arena"]}
     return regions_widget, layer
 
 
@@ -163,10 +163,10 @@ def test_dropdown_populated_with_existing_region_layer(
     assert widget.layer_dropdown.currentText() == "regions"
 
 
-def test_auto_assign_names_pads_missing_name_property(
+def test_auto_assign_names_pads_missing_name_feature(
     headless_napari_viewer, two_polygons
 ):
-    """Test that missing region name property gets created and filled."""
+    """Test that missing region name feature gets created and filled."""
     viewer = headless_napari_viewer
     # Create layer with shapes but no "name" assigned to each shape
     # (Note that "regions" is the name of the layer)
@@ -175,7 +175,7 @@ def test_auto_assign_names_pads_missing_name_property(
     # the list of region names to match the number of shapes in the layer
     RegionsWidget(viewer)
     # Region names should be created, filled, and made unique
-    names = layer.properties["name"]
+    names = list(layer.features["name"])
     assert len(names) == 2
     assert all(name.startswith(DEFAULT_REGION_NAME) for name in names)
     assert len(set(names)) == 2  # all unique
@@ -625,20 +625,20 @@ def test_fills_empty_or_none_names(
     """Test that empty/None names are filled with default name."""
     viewer = headless_napari_viewer
     layer = add_regions_layer(viewer, two_polygons[:1], shape_type="polygon")
-    layer.properties = {"name": [empty_value]}
+    layer.features = {"name": [empty_value]}
 
     RegionsWidget(viewer)
-    assert layer.properties["name"][0] == DEFAULT_REGION_NAME
+    assert layer.features["name"][0] == DEFAULT_REGION_NAME
 
 
 def test_preserves_user_names(headless_napari_viewer, two_polygons):
     """Test that user-assigned names are preserved."""
     viewer = headless_napari_viewer
     layer = add_regions_layer(viewer, two_polygons, shape_type="polygon")
-    layer.properties = {"name": ["Arena", ""]}
+    layer.features = {"name": ["Arena", ""]}
 
     RegionsWidget(viewer)
-    assert all(layer.properties["name"] == ["Arena", DEFAULT_REGION_NAME])
+    assert all(layer.features["name"] == ["Arena", DEFAULT_REGION_NAME])
 
 
 def test_new_drawn_shape_gets_default_name(
@@ -648,7 +648,7 @@ def test_new_drawn_shape_gets_default_name(
     _, layer = regions_widget_with_layer
     layer.add(two_polygons[:1])
 
-    names = layer.properties["name"]
+    names = list(layer.features["name"])
     assert len(names) == 3
     # The last drawn shape gets a unique name derived from DEFAULT_REGION_NAME
     assert names[-1].startswith(DEFAULT_REGION_NAME)
@@ -676,7 +676,7 @@ def test_new_drawn_shape_uses_default_name_after_rename(
     # Rename the first region from "region" to "burrow"
     index = model.index(0, 0)
     model.setData(index, "burrow", Qt.EditRole)
-    assert layer.properties["name"][0] == "burrow"
+    assert layer.features["name"][0] == "burrow"
 
     # Disconnect events so layer.add() doesn't trigger handlers
     layer.events.data.disconnect(model._on_layer_data_changed)
@@ -692,7 +692,7 @@ def test_new_drawn_shape_uses_default_name_after_rename(
     layer.events.data.connect(model._on_layer_data_changed)
     layer.events.set_data.connect(model._on_layer_set_data)
 
-    names = list(layer.properties["name"])
+    names = list(layer.features["name"])
     assert len(names) == 3
     # The new shape must use DEFAULT_REGION_NAME, not "burrow"
     assert names[2].startswith(DEFAULT_REGION_NAME)
@@ -785,12 +785,12 @@ def test_table_model_setData_updates_region_name(regions_widget_with_layer):
     index = widget.region_table_model.index(0, 0)
 
     # Assert that name is initially default
-    assert layer.properties["name"][0] == DEFAULT_REGION_NAME
+    assert layer.features["name"][0] == DEFAULT_REGION_NAME
 
-    # Edit the name via the model and assert it updates in layer properties
+    # Edit the name via the model and assert it updates in layer features
     result = widget.region_table_model.setData(index, "New Name", Qt.EditRole)
     assert result is True
-    assert layer.properties["name"][0] == "New Name"
+    assert layer.features["name"][0] == "New Name"
 
 
 def test_table_model_setData_rejects_shape_type_edit(
@@ -845,7 +845,7 @@ def test_sync_names_assigns_default_to_new_shapes(
     # Call sync with use_default_name=True (as the data handler does)
     model._sync_names_on_shape_change(n_shapes=3, use_default_name=True)
     # New shape gets a unique name derived from DEFAULT_REGION_NAME
-    names = layer.properties["name"]
+    names = list(layer.features["name"])
     assert names[2].startswith(DEFAULT_REGION_NAME)
     assert names[2] not in names[:2]  # new name is unique among prior names
 
@@ -873,7 +873,7 @@ def test_table_model_set_data_handler_uniquifies_pasted_names(
 
     # Add a third shape with a name that duplicates an existing one
     layer.add(two_polygons[:1])
-    layer.properties = {"name": ["Region-A", "Region-B", "Region-A"]}
+    layer.features = {"name": ["Region-A", "Region-B", "Region-A"]}
 
     # Simulate the state before a "paste" by resetting the shape count tracker
     model._last_shape_count = 2
@@ -885,7 +885,7 @@ def test_table_model_set_data_handler_uniquifies_pasted_names(
     assert model.rowCount() == 3
     assert model._last_shape_count == 3
     expected_names = ["Region-A", "Region-B", "Region-A_1"]
-    assert list(layer.properties["name"]) == expected_names
+    assert list(layer.features["name"]) == expected_names
 
 
 def test_table_model_cleared_on_layer_deletion(regions_widget_with_layer):
@@ -1063,7 +1063,7 @@ def test_draw_delete_and_redraw(regions_widget, two_polygons):
     # Redraw after empty — must not raise and must produce a valid name
     layer.add(two_polygons[:1])
     assert regions_widget.region_table_model.rowCount() == 1
-    assert layer.properties["name"][0] == DEFAULT_REGION_NAME
+    assert layer.features["name"][0] == DEFAULT_REGION_NAME
 
 
 def test_edge_color_change_updates_text_color(regions_widget_with_layer):

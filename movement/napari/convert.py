@@ -10,8 +10,8 @@ from movement.utils.logging import logger
 from movement.validators.datasets import DS_TYPE_VALIDATORS
 
 
-def _construct_properties_dataframe(ds: xr.Dataset) -> pd.DataFrame:
-    """Construct a properties DataFrame from a ``movement`` dataset."""
+def _construct_features_dataframe(ds: xr.Dataset) -> pd.DataFrame:
+    """Construct a features DataFrame from a ``movement`` dataset."""
     data = {
         "individual": ds.coords["individual"].values,
         "time": ds.coords["time"].values,
@@ -101,7 +101,7 @@ def _flatten_to_yx(da: xr.DataArray, row_dims: tuple[str, ...]) -> np.ndarray:
 def ds_to_napari_layers(
     ds: xr.Dataset,
 ) -> tuple[np.ndarray, np.ndarray | None, pd.DataFrame]:
-    """Convert ``movement`` dataset to napari Tracks array and properties.
+    """Convert ``movement`` dataset to napari Tracks array and features.
 
     Parameters
     ----------
@@ -122,8 +122,8 @@ def ds_to_napari_layers(
         and progressing in counterclockwise order) with the columns
         (track_id, frame, y, x). Returns None when the input dataset doesn't
         have a "shape" variable.
-    properties : pandas.DataFrame
-        DataFrame with properties (individual, keypoint, time, confidence)
+    features : pandas.DataFrame
+        DataFrame with features (individual, keypoint, time, confidence)
         for use with napari layers. An ``edited`` column is also included
         if the input dataset has an ``edited`` variable.
 
@@ -180,10 +180,10 @@ def ds_to_napari_layers(
             (corner_track_id_and_time, corners), axis=-1
         )
 
-    # Construct the properties DataFrame
-    properties = _construct_properties_dataframe(ds.stack(tracks=row_dims))
+    # Construct the features DataFrame
+    features = _construct_features_dataframe(ds.stack(tracks=row_dims))
 
-    return points_as_napari, bboxes_as_napari, properties
+    return points_as_napari, bboxes_as_napari, features
 
 
 @dataclass(frozen=True)
@@ -196,9 +196,9 @@ class LoadedPointKeys:
     Attributes
     ----------
     keys
-        Key of each row of the loaded properties table.
+        Key of each row of the loaded features table.
     frames
-        Frame index of each row of the loaded properties table.
+        Frame index of each row of the loaded features table.
     id_columns
         ``(column, unique values)`` pairs for the identity columns
         (``keypoint``, ``individual``) present in the loaded table.
@@ -213,31 +213,33 @@ class LoadedPointKeys:
     n_keys: int
 
     @classmethod
-    def from_properties(
-        cls, properties_with_nans: pd.DataFrame
+    def from_features(
+        cls, features_with_nans: pd.DataFrame
     ) -> "LoadedPointKeys":
-        """Build keys for every row of the loaded properties table."""
+        """Build keys for every row of the loaded features table."""
         # Frame index is the time's position along the sorted time axis,
         # matching the frame column built by ds_to_napari_layers
-        times = np.sort(properties_with_nans["time"].unique())
-        frames = np.searchsorted(times, properties_with_nans["time"])
+        times = np.sort(features_with_nans["time"].unique())
+        frames = np.searchsorted(times, features_with_nans["time"])
         keys = frames.astype(np.int64)
         id_columns = []
         n_keys = len(times)
         for col in ("keypoint", "individual"):
-            if col in properties_with_nans:
-                codes, uniques = pd.factorize(properties_with_nans[col])
+            if col in features_with_nans:
+                codes, uniques = pd.factorize(features_with_nans[col])
                 keys = keys * len(uniques) + codes
                 id_columns.append((col, pd.Index(uniques)))
                 n_keys *= len(uniques)
         return cls(keys, frames, tuple(id_columns), n_keys)
 
-    def present(self, live_frames: np.ndarray, live_properties) -> np.ndarray:
+    def present(
+        self, live_frames: np.ndarray, live_features: pd.DataFrame
+    ) -> np.ndarray:
         """Flag the loaded rows that have a matching live point."""
         live_keys = np.asarray(live_frames).astype(np.int64)
         valid = live_keys >= 0
         for col, uniques in self.id_columns:
-            codes = uniques.get_indexer(live_properties[col])
+            codes = uniques.get_indexer(pd.Index(live_features[col]))
             valid &= codes >= 0
             live_keys = live_keys * len(uniques) + codes
         valid &= live_keys < self.n_keys
@@ -247,9 +249,9 @@ class LoadedPointKeys:
 
 
 def removed_points_mask(
-    properties_with_nans: pd.DataFrame,
+    features_with_nans: pd.DataFrame,
     live_frames: np.ndarray,
-    live_properties,
+    live_features: pd.DataFrame,
     keys: LoadedPointKeys | None = None,
 ) -> np.ndarray:
     """Flag the loaded points that count as removed.
@@ -260,36 +262,36 @@ def removed_points_mask(
 
     Parameters
     ----------
-    properties_with_nans
-        Properties DataFrame of the loaded dataset, including the NaN
+    features_with_nans
+        Features DataFrame of the loaded dataset, including the NaN
         position rows flagged in its ``position_is_nan`` column.
     live_frames
         Frame index of each live point.
-    live_properties
-        Live point properties (DataFrame or dict of arrays), with the
-        identity columns of ``properties_with_nans``.
+    live_features
+        Live point features (e.g. napari's ``layer.features``), with the
+        identity columns of ``features_with_nans``.
     keys
-        Precomputed keys for ``properties_with_nans``, to avoid
+        Precomputed keys for ``features_with_nans``, to avoid
         rebuilding them on every call. Built here if not given.
 
     Returns
     -------
     numpy.ndarray
-        Boolean mask, row-aligned with ``properties_with_nans``.
+        Boolean mask, row-aligned with ``features_with_nans``.
 
     """
     if keys is None:
-        keys = LoadedPointKeys.from_properties(properties_with_nans)
-    removable = ~properties_with_nans["position_is_nan"].to_numpy()
-    if "edited" in properties_with_nans:
-        removable |= properties_with_nans["edited"].to_numpy(dtype=bool)
-    return removable & ~keys.present(live_frames, live_properties)
+        keys = LoadedPointKeys.from_features(features_with_nans)
+    removable = ~features_with_nans["position_is_nan"].to_numpy()
+    if "edited" in features_with_nans:
+        removable |= features_with_nans["edited"].to_numpy(dtype=bool)
+    return removable & ~keys.present(live_frames, live_features)
 
 
 def napari_layers_to_ds(
     points_as_napari: np.ndarray,
-    properties: dict,
-    properties_with_nans: pd.DataFrame,
+    features: pd.DataFrame,
+    features_with_nans: pd.DataFrame,
     attrs: dict | None = None,
 ) -> xr.Dataset:
     """Convert napari Points layer data to a ``movement`` dataset.
@@ -301,14 +303,13 @@ def napari_layers_to_ds(
         (``frame_idx``, ``y``, ``x``).
         NaN rows are excluded (napari cannot handle NaN coordinates),
         so this may be shorter than the full timeline.
-    properties
-        Live napari Point properties data. It is in-sync with the
-        Points layer data. It is a dictionary with keys
+    features
+        Live napari Points layer features (``layer.features``), in sync
+        with the Points layer data: one row per point, with columns
         ``individual``, ``keypoint``, ``time`` and ``confidence``
-        (plus ``edited`` once any point has been dragged), each mapping
-        to a list of values, and each value corresponding to a point.
-    properties_with_nans:
-        Properties DataFrame derived from the original loaded dataset
+        (plus ``edited`` once any point has been dragged).
+    features_with_nans:
+        Features DataFrame derived from the original loaded dataset
         including any NaN position data. Must include a
         ``position_is_nan`` boolean column flagging any such points.
     attrs
@@ -338,7 +339,7 @@ def napari_layers_to_ds(
     Notes
     -----
     The dataset type is inferred from the presence of ``keypoint`` in
-    ``properties``. If present, a poses dataset is returned. Currently,
+    ``features``. If present, a poses dataset is returned. Currently,
     bounding box datasets are not supported.
 
     :func:`ds_to_napari_layers` returns a Tracks array of shape (N, 4) with
@@ -358,7 +359,7 @@ def napari_layers_to_ds(
     reconstructing a dataset via :func:`napari_layers_to_ds`, the input arrays
     will have no NaN (i.e. missing) coordinates.
     This function reconstructs the full dataset by restoring missing points
-    using the full coordinate structure from ``properties_with_nans``.
+    using the full coordinate structure from ``features_with_nans``.
 
     If a keypoint or individual has no remaining points in any frame,
     it is dropped from the returned dataset rather than kept as an
@@ -367,17 +368,14 @@ def napari_layers_to_ds(
     with NaN values for position and confidence.
 
     """
-    properties_df = pd.DataFrame(properties)  # live data without nans
     fps = attrs.get("fps") if attrs is not None else None
 
-    if "keypoint" in properties_df.columns:
-        # Get full coordinates from the original properties with nan
-        time_coords = np.sort(properties_with_nans["time"].unique())
+    if "keypoint" in features.columns:
+        # Get full coordinates from the original features with NaNs
+        time_coords = np.sort(features_with_nans["time"].unique())
         space_coords = ["x", "y"]
-        keypoint_coords = properties_with_nans["keypoint"].unique().tolist()
-        individual_coords = (
-            properties_with_nans["individual"].unique().tolist()
-        )
+        keypoint_coords = features_with_nans["keypoint"].unique().tolist()
+        individual_coords = features_with_nans["individual"].unique().tolist()
 
         # Build position dataframe from napari's live point layer data
         position_df = pd.DataFrame(
@@ -386,24 +384,25 @@ def napari_layers_to_ds(
 
         # Use the frame coordinate from the live napari layer as the
         # source of truth for time. This avoids relying on
-        # properties_df["time"], which may become stale when users add
-        # points in napari because new points inherit the properties of
+        # features["time"], which may become stale when users add
+        # points in napari because new points inherit the features of
         # the last selected point.
         position_df["time"] = (
             position_df["frame"] / fps if fps else position_df["frame"]
         )
 
-        position_df["keypoint"] = properties_df["keypoint"].to_numpy()
-        position_df["individual"] = properties_df["individual"].to_numpy()
+        position_df["keypoint"] = features["keypoint"].to_numpy()
+        position_df["individual"] = features["individual"].to_numpy()
         # Points dragged in napari gain an `edited` flag; the column is
         # absent until the first drag.
-        if "edited" not in properties_df.columns:
-            properties_df["edited"] = False
+        # (assign returns a copy, leaving the live layer's features intact)
+        if "edited" not in features.columns:
+            features = features.assign(edited=False)
 
         # Reconstruct the confidence and edited arrays from the live
-        # properties DataFrame
+        # features DataFrame
         live_das = (
-            properties_df.set_index(["time", "keypoint", "individual"])[
+            features.set_index(["time", "keypoint", "individual"])[
                 ["confidence", "edited"]
             ]
             .to_xarray()
@@ -436,12 +435,12 @@ def napari_layers_to_ds(
         )
 
         removed = removed_points_mask(
-            properties_with_nans,
+            features_with_nans,
             live_frames=points_as_napari[:, 0],
-            live_properties=properties_df,
+            live_features=features,
         )
         removed_da = (
-            properties_with_nans.assign(removed=removed)
+            features_with_nans.assign(removed=removed)
             .set_index(["time", "keypoint", "individual"])["removed"]
             .to_xarray()
             .reindex(
