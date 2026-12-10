@@ -336,6 +336,8 @@ def test_load_dataset_auto_detects(
     )
 
     xr.testing.assert_identical(auto_ds, explicit_ds)
+
+
 @pytest.mark.parametrize(
     "entrypoint", [load.infer_source_software, load.load_dataset]
 )
