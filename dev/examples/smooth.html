@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=634eab24" />
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
@@ -39,12 +39,12 @@
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=36d90fa0"></script>
+    <script src="../_static/documentation_options.js?v=92a18bb9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -52,7 +52,7 @@
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'examples/smooth';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://movement.neuroinformatics.dev/latest/_static/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -145,7 +145,7 @@
     <img src="../_static/movement_favicon.svg" class="logo__image only-dark pst-js-only" alt=""/>
   
   
-    <p class="title logo__title">movement v0.18.1.dev12</p>
+    <p class="title logo__title">movement v0.18.1.dev13</p>
   
 </a></div>
     
@@ -664,8 +664,8 @@ You can also use
 the rolling mean, maximum, and minimum values (instead of the median), by
 setting <code class="docutils literal notranslate"><span class="pre">statistic</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;mean&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;max&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;min&quot;</span></code>, respectively.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="mf">0.1</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">ds_wasp</span><span class="o">.</span><span class="n">fps</span></a><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="xarray.core.dataset.Dataset"><span class="n">ds_wasp_smooth</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.copy.html#xarray.Dataset.copy" title="xarray.Dataset.copy"><span class="n">ds_wasp</span><span class="o">.</span><span class="n">copy</span></a><span class="p">(</span><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_wasp_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="xarray.core.dataset.Dataset"><span class="n">ds_wasp_smooth</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.copy.html#xarray.Dataset.copy" title="xarray.core.dataset.Dataset.copy"><span class="n">ds_wasp</span><span class="o">.</span><span class="n">copy</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_wasp_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.rolling_filter.html#movement.filtering.rolling_filter" title="movement.filtering.rolling_filter"><span class="n">rolling_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_wasp</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a><span class="p">,</span> <span class="n">statistic</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">median</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">print_report</span><span class="o">=</span><span class="kc">True</span><span class="w">
@@ -729,8 +729,8 @@ printed dataset.
 Let’s apply the rolling median filter over a 0.1-second window (3 frames)
 to the dataset.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="mf">0.1</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">fps</span></a><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="xarray.core.dataset.Dataset"><span class="n">ds_mouse_smooth</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.copy.html#xarray.Dataset.copy" title="xarray.Dataset.copy"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">copy</span></a><span class="p">(</span><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="xarray.core.dataset.Dataset"><span class="n">ds_mouse_smooth</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.copy.html#xarray.Dataset.copy" title="xarray.core.dataset.Dataset.copy"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">copy</span></a><span class="p">(</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.rolling_filter.html#movement.filtering.rolling_filter" title="movement.filtering.rolling_filter"><span class="n">rolling_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a><span class="p">,</span> <span class="n">statistic</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">median</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">print_report</span><span class="o">=</span><span class="kc">True</span><span class="w">
@@ -760,7 +760,7 @@ parameter to an integer value. This parameter determines the minimum number
 of non-NaN values required in the window for the output to be non-NaN.
 For example, setting <code class="docutils literal notranslate"><span class="pre">min_periods=2</span></code> means that two non-NaN values in the
 window are sufficient for the median to be calculated. Let’s try this.</p>
-<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.rolling_filter.html#movement.filtering.rolling_filter" title="movement.filtering.rolling_filter"><span class="n">rolling_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span><span class="w">
@@ -798,7 +798,7 @@ explore other parts of the data.</p>
 the resulting time series stays quite close to the raw data.</p>
 <p>What happens if we increase the <code class="docutils literal notranslate"><span class="pre">window</span></code> to 2 seconds (60 frames)?</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">fps</span></a><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.rolling_filter.html#movement.filtering.rolling_filter" title="movement.filtering.rolling_filter"><span class="n">rolling_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span><span class="w">
@@ -859,7 +859,7 @@ to be used as the <code class="docutils literal notranslate"><span class="pre">w
 the <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> triggered by the default <code class="docutils literal notranslate"><span class="pre">mode='interp'</span></code> when
 <a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.savgol_filter.html#scipy.signal.savgol_filter" title="(in SciPy v1.18.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.signal.savgol_filter()</span></code></a> encounters NaNs near the signal edges.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="mf">0.2</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">fps</span></a><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.savgol_filter.html#movement.filtering.savgol_filter" title="movement.filtering.savgol_filter"><span class="n">savgol_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">nearest</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">print_report</span><span class="o">=</span><span class="kc">True</span><span class="w">
@@ -893,7 +893,7 @@ effects in the time and frequency domains.</p>
 missing values have been introduced.</p>
 <p>Now let’s apply the same Savitzky-Golay filter to the wasp dataset.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="mf">0.2</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">ds_wasp</span><span class="o">.</span><span class="n">fps</span></a><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_wasp_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_wasp_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.savgol_filter.html#movement.filtering.savgol_filter" title="movement.filtering.savgol_filter"><span class="n">savgol_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_wasp</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">nearest</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">print_report</span><span class="o">=</span><span class="kc">True</span><span class="w">
@@ -928,7 +928,7 @@ Between the two filters, we can interpolate over small gaps to avoid the
 excessive proliferation of NaN values. Let’s try this on the mouse dataset.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span class="c1"># First, we will apply the rolling median filter.</span><span class="w">
 </span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="mf">0.1</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">fps</span></a><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.rolling_filter.html#movement.filtering.rolling_filter" title="movement.filtering.rolling_filter"><span class="n">rolling_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a><span class="p">,</span> <span class="n">min_periods</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">statistic</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">median</span><span class="s2">&quot;</span><span class="w">
@@ -938,14 +938,14 @@ excessive proliferation of NaN values. Let’s try this on the mouse dataset.</p
 </span><span class="w">
 </span><span class="c1"># Next, let's linearly interpolate over gaps smaller</span><span class="w">
 </span><span class="c1"># than 1 second (30 frames).</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.interpolate_over_time.html#movement.filtering.interpolate_over_time" title="movement.filtering.interpolate_over_time"><span class="n">interpolate_over_time</span></a><span class="p">(</span><a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span> <span class="n">max_gap</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span><span class="p">}</span><span class="w">
 </span><span class="p">)</span><span class="w">
 </span><span class="w">
 </span><span class="c1"># Finally, let's apply the Savitzky-Golay filter</span><span class="w">
 </span><span class="c1"># over a 0.4-second window (12 frames).</span><span class="w">
 </span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="mf">0.4</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="float"><span class="n">ds_mouse</span><span class="o">.</span><span class="n">fps</span></a><span class="p">)</span><span class="w">
-</span><a class="sphx-glr-backref-module-xarray sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
+</span><a class="sphx-glr-backref-module-xarray-core-dataset sphx-glr-backref-type-py-method reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="xarray.core.dataset.Dataset.update"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">update</span></a><span class="p">(</span><span class="w">
 </span>    <span class="p">{</span><span class="w">
 </span>        <span class="s2">&quot;</span><span class="s2">position</span><span class="s2">&quot;</span><span class="p">:</span> <a class="sphx-glr-backref-module-movement-filtering sphx-glr-backref-type-py-function reference internal" href="../api/movement.filtering.savgol_filter.html#movement.filtering.savgol_filter" title="movement.filtering.savgol_filter"><span class="n">savgol_filter</span></a><span class="p">(</span><span class="w">
 </span>            <a class="sphx-glr-backref-module-xarray-core-dataarray sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="xarray.core.dataarray.DataArray"><span class="n">ds_mouse_smooth</span><span class="o">.</span><span class="n">position</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">window</span></a><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">nearest</span><span class="s2">&quot;</span><span class="w">
@@ -961,7 +961,7 @@ what we’ve done.</p>
 <div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>[
   {
     "operation": "rolling_filter",
-    "datetime": "2026-12-02 19:57:38.794724",
+    "datetime": "2026-12-10 12:20:57.058905",
     "window": "3",
     "statistic": "'median'",
     "min_periods": "2",
@@ -969,14 +969,14 @@ what we’ve done.</p>
   },
   {
     "operation": "interpolate_over_time",
-    "datetime": "2026-12-02 19:57:38.811026",
+    "datetime": "2026-12-10 12:20:57.075957",
     "method": "'linear'",
     "max_gap": "30",
     "print_report": "False"
   },
   {
     "operation": "savgol_filter",
-    "datetime": "2026-12-02 19:57:38.814739",
+    "datetime": "2026-12-10 12:20:57.079381",
     "window": "12",
     "polyorder": "2",
     "print_report": "False",
@@ -1002,7 +1002,7 @@ also look at other keypoints and time ranges.</p>
 in the
 <a class="reference internal" href="filter_and_interpolate.html#sphx-glr-examples-filter-and-interpolate-py"><span class="std std-ref">Drop outliers and interpolate</span></a> example.</p>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 8.781 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 9.908 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-examples-smooth-py">
 <div class="binder-badge docutils container">
 <a class="reference external image-reference" href="https://mybinder.org/v2/gh/neuroinformatics-unit/movement/main?filepath=notebooks/examples/smooth.ipynb"><img alt="Launch binder" src="../_images/binder_badge_logo1.svg" style="width: 150px;" />
@@ -1106,8 +1106,8 @@ in the
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -1121,7 +1121,7 @@ in the
     <p class="theme-version">
     Built with the
     <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a>
-    0.24.0.
+    0.25.0.
     </p></div>
       
     </div>

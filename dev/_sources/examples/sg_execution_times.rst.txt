@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:21.428** total execution time for 12 files **from examples**:
+**00:23.872** total execution time for 12 files **from examples**:
 
 .. container::
 
@@ -33,38 +33,38 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_examples_smooth.py` (``smooth.py``)
-     - 00:08.781
+     - 00:09.908
      - 0.0
    * - :ref:`sphx_glr_examples_load_and_upsample_bboxes.py` (``load_and_upsample_bboxes.py``)
-     - 00:02.484
+     - 00:02.530
      - 0.0
    * - :ref:`sphx_glr_examples_mouse_eye_movements.py` (``mouse_eye_movements.py``)
-     - 00:02.271
+     - 00:02.524
      - 0.0
    * - :ref:`sphx_glr_examples_compute_angular_derivatives.py` (``compute_angular_derivatives.py``)
-     - 00:01.522
+     - 00:01.673
      - 0.0
    * - :ref:`sphx_glr_examples_compute_kinematics.py` (``compute_kinematics.py``)
-     - 00:01.423
+     - 00:01.656
      - 0.0
    * - :ref:`sphx_glr_examples_filter_and_interpolate.py` (``filter_and_interpolate.py``)
-     - 00:01.165
+     - 00:01.312
      - 0.0
    * - :ref:`sphx_glr_examples_scale.py` (``scale.py``)
-     - 00:00.860
-     - 0.0
-   * - :ref:`sphx_glr_examples_boundary_angles.py` (``boundary_angles.py``)
-     - 00:00.832
+     - 00:00.956
      - 0.0
    * - :ref:`sphx_glr_examples_load_freemocap_data.py` (``load_freemocap_data.py``)
-     - 00:00.770
+     - 00:00.952
+     - 0.0
+   * - :ref:`sphx_glr_examples_boundary_angles.py` (``boundary_angles.py``)
+     - 00:00.896
      - 0.0
    * - :ref:`sphx_glr_examples_compute_head_direction.py` (``compute_head_direction.py``)
-     - 00:00.583
+     - 00:00.641
      - 0.0
    * - :ref:`sphx_glr_examples_load_and_explore_poses.py` (``load_and_explore_poses.py``)
-     - 00:00.472
+     - 00:00.549
      - 0.0
    * - :ref:`sphx_glr_examples_convert_file_formats.py` (``convert_file_formats.py``)
-     - 00:00.264
+     - 00:00.274
      - 0.0

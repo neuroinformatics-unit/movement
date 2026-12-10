@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=634eab24" />
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
@@ -39,12 +39,12 @@
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=36d90fa0"></script>
+    <script src="../_static/documentation_options.js?v=92a18bb9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -52,7 +52,7 @@
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'community/contributing';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://movement.neuroinformatics.dev/latest/_static/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -145,7 +145,7 @@
     <img src="../_static/movement_favicon.svg" class="logo__image only-dark pst-js-only" alt=""/>
   
   
-    <p class="title logo__title">movement v0.18.1.dev12</p>
+    <p class="title logo__title">movement v0.18.1.dev13</p>
   
 </a></div>
     
@@ -907,10 +907,10 @@ The <a class="reference internal" href="../api/movement.io.load.register_loader.
 For example, <a class="reference internal" href="../api/movement.validators.files.ValidVIATracksCSV.html#movement.validators.files.ValidVIATracksCSV" title="movement.validators.files.ValidVIATracksCSV"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValidVIATracksCSV</span></code></a> declares a <code class="docutils literal notranslate"><span class="pre">frame_regexp</span></code> field, so <code class="docutils literal notranslate"><span class="pre">frame_regexp</span></code> passed to the VIA-tracks loader is also used during validation.</p>
 <p class="sd-card-text">Validators may occasionally need to call a function that accepts arbitrary keyword arguments.
 For these, declare an <code class="docutils literal notranslate"><span class="pre">extra_kwargs</span></code> field on the validator: the decorator collects <em>all</em> loader keyword arguments that do not match a named field into it as a dict, which the validator can then forward to that function.
-<a class="reference internal" href="../api/movement.validators.files.ValidMovementNetCDF.html#movement.validators.files.ValidMovementNetCDF" title="movement.validators.files.ValidMovementNetCDF"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValidMovementNetCDF</span></code></a> follows this pattern, passing <code class="docutils literal notranslate"><span class="pre">extra_kwargs</span></code> to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.open_dataset.html#xarray.open_dataset" title="(in xarray v2026.9.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.open_dataset()</span></code></a> so that arguments like <code class="docutils literal notranslate"><span class="pre">group</span></code> or <code class="docutils literal notranslate"><span class="pre">drop_variables</span></code> are taken into account during validation.</p>
+<a class="reference internal" href="../api/movement.validators.files.ValidMovementNetCDF.html#movement.validators.files.ValidMovementNetCDF" title="movement.validators.files.ValidMovementNetCDF"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValidMovementNetCDF</span></code></a> follows this pattern, passing <code class="docutils literal notranslate"><span class="pre">extra_kwargs</span></code> to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.open_dataset.html#xarray.open_dataset" title="(in xarray v2026.12.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.open_dataset()</span></code></a> so that arguments like <code class="docutils literal notranslate"><span class="pre">group</span></code> or <code class="docutils literal notranslate"><span class="pre">drop_variables</span></code> are taken into account during validation.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code class="docutils literal notranslate"><span class="pre">extra_kwargs</span></code> also receives any keyword arguments the loader handles itself, so make sure unsupported arguments are handled: either rely on the function to reject them (e.g. <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.open_dataset.html#xarray.open_dataset" title="(in xarray v2026.9.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.open_dataset()</span></code></a> raises a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>), or check them explicitly in the validator.</p>
+<p><code class="docutils literal notranslate"><span class="pre">extra_kwargs</span></code> also receives any keyword arguments the loader handles itself, so make sure unsupported arguments are handled: either rely on the function to reject them (e.g. <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.open_dataset.html#xarray.open_dataset" title="(in xarray v2026.12.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.open_dataset()</span></code></a> raises a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>), or check them explicitly in the validator.</p>
 </div>
 </div>
 </details><div class="admonition seealso">
@@ -959,7 +959,7 @@ Continuing from the hypothetical “MySoftware” example, the loader function <
 <li><p>An <a class="reference external" href="https://pynwb.readthedocs.io/en/stable/pynwb.file.html#pynwb.file.NWBFile" title="(in PyNWB v4.2.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">NWBFile</span></code></a> object (for NWB-based formats).</p></li>
 </ul>
 </li>
-<li><p>Return an <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.9.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> object containing the <a class="reference internal" href="../user_guide/movement_dataset.html#target-poses-and-bboxes-dataset"><span class="std std-ref">movement dataset</span></a>.</p></li>
+<li><p>Return an <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.12.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> object containing the <a class="reference internal" href="../user_guide/movement_dataset.html#target-poses-and-bboxes-dataset"><span class="std std-ref">movement dataset</span></a>.</p></li>
 </ul>
 <p>Additional format-specific positional and keyword arguments (e.g. <code class="docutils literal notranslate"><span class="pre">fps</span></code>) are also allowed.</p>
 <section id="decorate-the-loader-with-register-loader">
@@ -1008,7 +1008,7 @@ The decorator will select the appropriate validator based on file suffix and the
 <li><p><a class="reference internal" href="../api/movement.io.load_poses.from_numpy.html#movement.io.load_poses.from_numpy" title="movement.io.load_poses.from_numpy"><code class="xref py py-func docutils literal notranslate"><span class="pre">movement.io.load_poses.from_numpy()</span></code></a> for pose tracks.</p></li>
 <li><p><a class="reference internal" href="../api/movement.io.load_bboxes.from_numpy.html#movement.io.load_bboxes.from_numpy" title="movement.io.load_bboxes.from_numpy"><code class="xref py py-func docutils literal notranslate"><span class="pre">movement.io.load_bboxes.from_numpy()</span></code></a> for bounding box tracks.</p></li>
 </ul>
-<p>These helper functions create the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.9.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></a> object from numpy arrays and metadata, ensuring that the dataset conforms to the <a class="reference internal" href="../user_guide/movement_dataset.html#target-poses-and-bboxes-dataset"><span class="std std-ref">movement dataset specification</span></a>.</p>
+<p>These helper functions create the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.12.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></a> object from numpy arrays and metadata, ensuring that the dataset conforms to the <a class="reference internal" href="../user_guide/movement_dataset.html#target-poses-and-bboxes-dataset"><span class="std std-ref">movement dataset specification</span></a>.</p>
 </section>
 </section>
 <section id="update-sourcesoftware-type-alias">
@@ -1067,7 +1067,7 @@ file path and <code class="docutils literal notranslate"><span class="pre">fps</
 <p>Writer functions live in <a class="reference internal" href="../api/movement.io.save_poses.html#module-movement.io.save_poses" title="movement.io.save_poses"><code class="xref py py-mod docutils literal notranslate"><span class="pre">movement.io.save_poses</span></code></a> or <a class="reference internal" href="../api/movement.io.save_bboxes.html#module-movement.io.save_bboxes" title="movement.io.save_bboxes"><code class="xref py py-mod docutils literal notranslate"><span class="pre">movement.io.save_bboxes</span></code></a>, depending on the data type (poses or bounding boxes).</p>
 <p>A writer function must conform to the <a class="reference internal" href="../api/movement.io.save.WriterProtocol.html#movement.io.save.WriterProtocol" title="movement.io.save.WriterProtocol"><code class="xref py py-class docutils literal notranslate"><span class="pre">WriterProtocol</span></code></a>, which requires the function to:</p>
 <ul class="simple">
-<li><p>Accept <code class="docutils literal notranslate"><span class="pre">ds</span></code>, an <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.9.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> representing the <a class="reference internal" href="../user_guide/movement_dataset.html#target-poses-and-bboxes-dataset"><span class="std std-ref">movement dataset</span></a>, as its first parameter</p></li>
+<li><p>Accept <code class="docutils literal notranslate"><span class="pre">ds</span></code>, an <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.12.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> representing the <a class="reference internal" href="../user_guide/movement_dataset.html#target-poses-and-bboxes-dataset"><span class="std std-ref">movement dataset</span></a>, as its first parameter</p></li>
 <li><p>Accept <code class="docutils literal notranslate"><span class="pre">file</span></code> (<code class="docutils literal notranslate"><span class="pre">str</span></code> or <a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code></a>) to which the dataset should be saved, as its second parameter.</p></li>
 <li><p>Save <code class="docutils literal notranslate"><span class="pre">ds</span></code> directly to <code class="docutils literal notranslate"><span class="pre">file</span></code> on disk.</p></li>
 <li><p>Return <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
@@ -1662,7 +1662,7 @@ Once the module is included in the mapping, use the same syntax as for <a class=
 <input checked="checked" id="sd-tab-item-4" name="sd-tab-set-2" type="radio">
 <label aria-controls="sd-tab-item-4-content" class="sd-tab-label" for="sd-tab-item-4">
 Markdown</label><div class="sd-tab-content docutils" id="sd-tab-item-4-content">
-<p>For example, to reference the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.update()</span></code></a> method, use:</p>
+<p>For example, to reference the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.update()</span></code></a> method, use:</p>
 <div class="highlight-markdown notranslate"><div class="highlight"><pre><span></span>{meth}`xarray.Dataset.update`
 </pre></div>
 </div>
@@ -1670,7 +1670,7 @@ Markdown</label><div class="sd-tab-content docutils" id="sd-tab-item-4-content">
 <input id="sd-tab-item-5" name="sd-tab-set-2" type="radio">
 <label aria-controls="sd-tab-item-5-content" class="sd-tab-label" for="sd-tab-item-5">
 RestructuredText</label><div class="sd-tab-content docutils" id="sd-tab-item-5-content">
-<p>For example, to reference the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.update()</span></code></a> method, use:</p>
+<p>For example, to reference the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.update.html#xarray.Dataset.update" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.update()</span></code></a> method, use:</p>
 <div class="highlight-rst notranslate"><div class="highlight"><pre><span></span><span class="na">:meth:</span><span class="nv">`xarray.Dataset.update`</span>
 </pre></div>
 </div>
@@ -2039,8 +2039,8 @@ verify that the video is correctly linked to the dataset:</p>
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -2054,7 +2054,7 @@ verify that the video is correctly linked to the dataset:</p>
     <p class="theme-version">
     Built with the
     <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a>
-    0.24.0.
+    0.25.0.
     </p></div>
       
     </div>

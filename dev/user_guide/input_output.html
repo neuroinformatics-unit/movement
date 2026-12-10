@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=634eab24" />
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
@@ -39,12 +39,12 @@
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=36d90fa0"></script>
+    <script src="../_static/documentation_options.js?v=92a18bb9"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -52,7 +52,7 @@
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'user_guide/input_output';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://movement.neuroinformatics.dev/latest/_static/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -145,7 +145,7 @@
     <img src="../_static/movement_favicon.svg" class="logo__image only-dark pst-js-only" alt=""/>
   
   
-    <p class="title logo__title">movement v0.18.1.dev12</p>
+    <p class="title logo__title">movement v0.18.1.dev13</p>
   
 </a></div>
     
@@ -595,7 +595,7 @@ and can be <a class="reference internal" href="#target-load-data"><span class="s
 </table>
 </div>
 <p>*SLEAP files can only be saved in the analysis .h5 format.</p>
-<p>**Exporting any <code class="docutils literal notranslate"><span class="pre">movement</span></code> DataArray to a NumPy array is as simple as calling <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.to_numpy.html#xarray.DataArray.to_numpy" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.DataArray.to_numpy()</span></code></a>, so no specialised “Export/Save As” function is needed, see <a class="reference external" href="https://docs.xarray.dev/en/stable/user-guide/duckarrays.html#">xarray’s documentation</a> for more details.</p>
+<p>**Exporting any <code class="docutils literal notranslate"><span class="pre">movement</span></code> DataArray to a NumPy array is as simple as calling <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.to_numpy.html#xarray.DataArray.to_numpy" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.DataArray.to_numpy()</span></code></a>, so no specialised “Export/Save As” function is needed, see <a class="reference external" href="https://docs.xarray.dev/en/stable/user-guide/duckarrays.html#">xarray’s documentation</a> for more details.</p>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>Use <a class="reference internal" href="../api/movement.io.load.get_supported_source_software.html#movement.io.load.get_supported_source_software" title="movement.io.load.get_supported_source_software"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_supported_source_software()</span></code></a> and <a class="reference internal" href="../api/movement.io.save.get_supported_target_software.html#movement.io.save.get_supported_target_software" title="movement.io.save.get_supported_target_software"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_supported_target_software()</span></code></a> to list the software and file suffixes that <code class="docutils literal notranslate"><span class="pre">movement</span></code> supports <strong>loading from</strong> and <strong>saving to</strong>, respectively.</p>
@@ -707,13 +707,13 @@ Some formats also have functions for in-memory data, such as pandas DataFrames o
 </pre></div>
 </div>
 <p class="sd-card-text">The <code class="docutils literal notranslate"><span class="pre">fps</span></code> argument is ignored for netCDF files, as the time coordinates are stored in the file.
-Any additional keyword arguments are forwarded to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.load_dataset.html#xarray.load_dataset" title="(in xarray v2026.9.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.load_dataset()</span></code></a>.</p>
+Any additional keyword arguments are forwarded to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.load_dataset.html#xarray.load_dataset" title="(in xarray v2026.12.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.load_dataset()</span></code></a>.</p>
 <p class="sd-card-text"><strong>Save</strong> (.nc)</p>
 <p class="sd-card-text">To save a <code class="docutils literal notranslate"><span class="pre">movement</span></code> dataset as a <a class="reference internal" href="#target-netcdf"><span class="std std-ref">netCDF</span></a> file:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">save_dataset</span><span class="p">(</span><span class="n">ds</span><span class="p">,</span> <span class="s2">"/path/to/file.nc"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p class="sd-card-text">Any additional keyword arguments are forwarded to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.to_netcdf.html#xarray.Dataset.to_netcdf" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.to_netcdf()</span></code></a>.</p>
+<p class="sd-card-text">Any additional keyword arguments are forwarded to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.to_netcdf.html#xarray.Dataset.to_netcdf" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.to_netcdf()</span></code></a>.</p>
 </div>
 </details><details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3" id="target-format-dlc">
 <summary class="sd-summary-title sd-card-header">
@@ -1037,7 +1037,7 @@ both with the same width (40 pixels) and height (30 pixels). These are tracked i
 </pre></div>
 </div>
 <p class="sd-card-text"><strong>Save</strong></p>
-<p class="sd-card-text">Any <code class="docutils literal notranslate"><span class="pre">movement</span></code> DataArray can be exported to a NumPy array with <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.to_numpy.html#xarray.DataArray.to_numpy" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.DataArray.to_numpy()</span></code></a>:</p>
+<p class="sd-card-text">Any <code class="docutils literal notranslate"><span class="pre">movement</span></code> DataArray can be exported to a NumPy array with <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.to_numpy.html#xarray.DataArray.to_numpy" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.DataArray.to_numpy()</span></code></a>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">position_array</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">position</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
 </pre></div>
 </div>
@@ -1079,17 +1079,17 @@ Below is an example of how you can export a <code class="docutils literal notran
 </div>
 <div class="note admonition">
 <p class="admonition-title">Using <code class="docutils literal notranslate"><span class="pre">pandas</span></code></p>
-<p>If you prefer to work with <code class="docutils literal notranslate"><span class="pre">pandas</span></code>, you can alternatively convert the <code class="docutils literal notranslate"><span class="pre">movement</span></code> dataset to a <code class="docutils literal notranslate"><span class="pre">pandas</span></code> DataFrame with the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.to_dataframe.html#xarray.Dataset.to_dataframe" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.to_dataframe()</span></code></a> method, wrangle the dataframe as required, and then apply the <a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_csv.html#pandas.DataFrame.to_csv" title="(in pandas v3.1)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">pandas.DataFrame.to_csv()</span></code></a> method to save the data as a .csv file.</p>
+<p>If you prefer to work with <code class="docutils literal notranslate"><span class="pre">pandas</span></code>, you can alternatively convert the <code class="docutils literal notranslate"><span class="pre">movement</span></code> dataset to a <code class="docutils literal notranslate"><span class="pre">pandas</span></code> DataFrame with the <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.to_dataframe.html#xarray.Dataset.to_dataframe" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.to_dataframe()</span></code></a> method, wrangle the dataframe as required, and then apply the <a class="reference external" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_csv.html#pandas.DataFrame.to_csv" title="(in pandas v3.1)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">pandas.DataFrame.to_csv()</span></code></a> method to save the data as a .csv file.</p>
 </div>
 </div>
 </details></section>
 <section id="target-netcdf">
 <span id="working-with-netcdf"></span><h2>Working with netCDF<a class="headerlink" href="#target-netcdf" title="Link to this heading">#</a></h2>
-<p>Because <code class="docutils literal notranslate"><span class="pre">movement</span></code> datasets are <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.9.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> objects,
+<p>Because <code class="docutils literal notranslate"><span class="pre">movement</span></code> datasets are <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.12.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> objects,
 they can be saved to any of the <a class="reference external" href="https://docs.xarray.dev/en/stable/user-guide/io.html#">file formats supported by xarray</a>.
 <code class="docutils literal notranslate"><span class="pre">movement</span></code> uses netCDF as its native file format: a binary format for self-described datasets
 that originated in the geosciences.
-netCDF files on disk directly correspond to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.9.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> objects,
+netCDF files on disk directly correspond to <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.12.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.Dataset</span></code></a> objects,
 making them the recommended way to preserve the complete state of your analysis,
 including all variables, coordinates, and attributes.</p>
 <p>Below is an example of how you may integrate netCDF into your
@@ -1127,7 +1127,7 @@ If so, make sure to save them to a netCDF file that satisfies the
 <h3>Skip validation<a class="headerlink" href="#skip-validation" title="Link to this heading">#</a></h3>
 <p>If you prefer to skip <code class="docutils literal notranslate"><span class="pre">movement</span></code>-specific validation (e.g. for an arbitrary, non-<code class="docutils literal notranslate"><span class="pre">movement</span></code>-specific dataset),
 you can use xarray’s native <a class="reference external" href="https://docs.xarray.dev/en/stable/user-guide/io.html#">I/O methods</a>,
-<a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.to_netcdf.html#xarray.Dataset.to_netcdf" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.to_netcdf()</span></code></a> and <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.load_dataset.html#xarray.load_dataset" title="(in xarray v2026.9.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.load_dataset()</span></code></a>, instead.
+<a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.to_netcdf.html#xarray.Dataset.to_netcdf" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.Dataset.to_netcdf()</span></code></a> and <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.load_dataset.html#xarray.load_dataset" title="(in xarray v2026.12.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.load_dataset()</span></code></a>, instead.
 Note that such files may not load in the GUI.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">xarray</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">xr</span>
 
@@ -1138,10 +1138,10 @@ Note that such files may not load in the GUI.</p>
 <span class="n">ds</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">load_dataset</span><span class="p">(</span><span class="s2">"/path/to/my_data.nc"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Similarly, an <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="(in xarray v2026.9.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.DataArray</span></code></a> object (e.g. the <code class="docutils literal notranslate"><span class="pre">position</span></code> variable
+<p>Similarly, an <a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html#xarray.DataArray" title="(in xarray v2026.12.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">xarray.DataArray</span></code></a> object (e.g. the <code class="docutils literal notranslate"><span class="pre">position</span></code> variable
 of a <code class="docutils literal notranslate"><span class="pre">movement</span></code> dataset) can be saved to disk using
-<a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.to_netcdf.html#xarray.DataArray.to_netcdf" title="(in xarray v2026.9.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.DataArray.to_netcdf()</span></code></a>, and loaded from disk using
-<a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.open_dataarray.html#xarray.open_dataarray" title="(in xarray v2026.9.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.open_dataarray()</span></code></a>.
+<a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.DataArray.to_netcdf.html#xarray.DataArray.to_netcdf" title="(in xarray v2026.12.0)"><code class="xref py py-meth docutils literal notranslate"><span class="pre">xarray.DataArray.to_netcdf()</span></code></a>, and loaded from disk using
+<a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.open_dataarray.html#xarray.open_dataarray" title="(in xarray v2026.12.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">xarray.open_dataarray()</span></code></a>.
 As netCDF files correspond to Dataset objects,
 these functions internally convert the DataArray to a Dataset before saving,
 and then convert back when loading.</p>
@@ -1287,8 +1287,8 @@ the <code class="docutils literal notranslate"><span class="pre">frame_path</spa
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -1302,7 +1302,7 @@ the <code class="docutils literal notranslate"><span class="pre">frame_path</spa
     <p class="theme-version">
     Built with the
     <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a>
-    0.24.0.
+    0.25.0.
     </p></div>
       
     </div>
