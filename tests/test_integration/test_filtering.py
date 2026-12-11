@@ -1,6 +1,6 @@
 import pytest
 
-from movement.filtering import (
+from movement.clean import (
     filter_by_confidence,
     interpolate_over_time,
     savgol_filter,

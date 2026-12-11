@@ -1,53 +1,21 @@
-"""Compute variables derived from ``position`` data."""
+"""Deprecated compatibility imports for :mod:`movement.quantify`."""
 
-from movement.kinematics.distances import compute_pairwise_distances
-from movement.kinematics.kinematics import (
-    compute_acceleration,
-    compute_backward_displacement,
-    compute_forward_displacement,
-    compute_speed,
-    compute_time_derivative,
-    compute_velocity,
-)
-from movement.kinematics.kinetic_energy import compute_kinetic_energy
-from movement.kinematics.orientation import (
-    compute_angular_acceleration,
-    compute_angular_time_derivative,
-    compute_angular_velocity,
-    compute_forward_vector,
-    compute_forward_vector_angle,
-    compute_head_direction_vector,
-)
-from movement.kinematics.path import (
-    compute_directional_change,
-    compute_path_deviation,
-    compute_path_emax,
-    compute_path_length,
-    compute_path_sinuosity,
-    compute_path_straightness,
-    compute_turning_angle,
-)
+import importlib
+import sys
+import warnings
 
-__all__ = [
-    "compute_forward_displacement",
-    "compute_backward_displacement",
-    "compute_velocity",
-    "compute_acceleration",
-    "compute_speed",
-    "compute_path_length",
-    "compute_path_straightness",
-    "compute_directional_change",
-    "compute_path_deviation",
-    "compute_path_emax",
-    "compute_time_derivative",
-    "compute_path_sinuosity",
-    "compute_pairwise_distances",
-    "compute_forward_vector",
-    "compute_head_direction_vector",
-    "compute_forward_vector_angle",
-    "compute_kinetic_energy",
-    "compute_turning_angle",
-    "compute_angular_time_derivative",
-    "compute_angular_velocity",
-    "compute_angular_acceleration",
-]
+from movement import quantify as _quantify
+
+__all__ = _quantify.__all__
+globals().update({name: getattr(_quantify, name) for name in __all__})
+
+for _name in ("distances", "kinematics", "kinetic_energy", "orientation", "path"):
+    _module = importlib.import_module(f"movement.quantify.{_name}")
+    sys.modules[f"{__name__}.{_name}"] = _module
+    setattr(sys.modules[__name__], _name, _module)
+
+warnings.warn(
+    "movement.kinematics is deprecated; use movement.quantify instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)

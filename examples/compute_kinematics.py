@@ -15,9 +15,9 @@ visualise the results.
 import numpy as np
 from matplotlib import pyplot as plt
 
-import movement.kinematics as kin
+import movement.quantify as kin
 from movement import sample_data
-from movement.plots import plot_centroid_trajectory
+from movement.plot import plot_centroid_trajectory
 from movement.utils.vector import compute_norm
 
 # %%
@@ -51,7 +51,7 @@ position = ds.position
 # ---------------------------
 # First, let's visualise the trajectories of the mice in the XY plane,
 # colouring them by individual.
-# For this we can use :func:`movement.plots.plot_centroid_trajectory`
+# For this we can use :func:`movement.plot.plot_centroid_trajectory`
 # which is a wrapper around :func:`matplotlib.pyplot.scatter`.
 # The fig and ax objects returned can be used to further customise the plot.
 
@@ -91,7 +91,7 @@ fig.show()
 # We can also plot the trajectories of the mice in the XY plane independently,
 # colouring the data points based on their timestamps. This is the default
 # behaviour of
-# :func:`plot_centroid_trajectory()<movement.plots.plot_centroid_trajectory>`
+# :func:`plot_centroid_trajectory()<movement.plot.plot_centroid_trajectory>`
 # when the ``c`` argument is not provided:
 fig, axes = plt.subplots(2, 2, sharey=True)
 for mouse_name, ax in zip(position.individual.values, axes.flat, strict=False):
@@ -136,7 +136,7 @@ plt.gcf().show()
 # %%
 # Compute displacement vectors
 # ----------------------------
-# The :mod:`movement.kinematics` module
+# The :mod:`movement.quantify` module
 # provides functions to compute various kinematic variables,
 # such as displacement, velocity, and acceleration. Below we showcase
 # how these functions can be used.
@@ -145,7 +145,7 @@ plt.gcf().show()
 forward_displacement = kin.compute_forward_displacement(position)
 
 # %%
-# The :func:`movement.kinematics.compute_forward_displacement`
+# The :func:`movement.quantify.compute_forward_displacement`
 # function will return a data array equivalent to the ``position`` one,
 # but holding displacement data along the ``space`` axis.
 #
@@ -207,7 +207,7 @@ fig.colorbar(sc, ax=ax, label="time (s)")
 # connects the previous and current positions as expected.
 
 # %%
-# Similarly, with :func:`movement.kinematics.compute_backward_displacement`
+# Similarly, with :func:`movement.quantify.compute_backward_displacement`
 # we can compute the backward displacement vectors, which connect the current
 # position to the previous one:
 backward_displacement = kin.compute_backward_displacement(position)
@@ -298,7 +298,7 @@ print(
 
 # %%
 # We provide a convenience function
-# :func:`movement.kinematics.compute_path_length`
+# :func:`movement.quantify.compute_path_length`
 # to compute the path length for all individuals and keypoints in a position
 # data array. We can verify that using this function gives the same result
 # as before for the ``AEON3B_TP2`` mouse:
@@ -319,7 +319,7 @@ for mouse_name in path_lengths.individual.values:
 velocity = kin.compute_velocity(position)
 
 # %%
-# The :func:`movement.kinematics.compute_velocity`
+# The :func:`movement.quantify.compute_velocity`
 # function will return a data array equivalent to
 # the ``position`` one, but holding velocity data along the ``space`` axis,
 # rather than position data. Notice how ``xarray`` nicely deals with the

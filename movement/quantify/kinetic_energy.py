@@ -3,7 +3,7 @@
 import numpy as np
 import xarray as xr
 
-from movement.kinematics.kinematics import compute_velocity
+from movement.quantify.kinematics import compute_velocity
 from movement.utils.logging import logger
 from movement.utils.vector import compute_norm
 from movement.validators.arrays import validate_dims_coords
@@ -82,7 +82,7 @@ def compute_kinetic_energy(
 
     Examples
     --------
-    >>> from movement.kinematics import compute_kinetic_energy
+    >>> from movement.quantify import compute_kinetic_energy
     >>> import numpy as np
     >>> import xarray as xr
 

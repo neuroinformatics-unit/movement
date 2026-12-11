@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import movement.kinematics as kin
+import movement.quantify as kin
 from movement.utils import vector
 
 # Displacement vectors in polar coordinates

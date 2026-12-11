@@ -4,7 +4,7 @@ This script generates the top-level API index file (``api_index.rst``)
 for all modules in the `movement` package, except for those specified
 in ``EXCLUDE_MODULES``.
 This script also allows "package modules" that aggregate submodules
-via their ``__init__.py`` files (e.g. ``movement.kinematics``) to be added
+via their ``__init__.py`` files (e.g. ``movement.quantify``) to be added
 to the API index, rather than listing each submodule separately.
 These modules are specified in ``PACKAGE_MODULES`` and will have their
 autosummary pages generated.
@@ -32,7 +32,13 @@ EXCLUDE_MODULES = {
 }
 
 # Modules with __init__.py that expose submodules explicitly
-PACKAGE_MODULES = {"movement.kinematics", "movement.plots", "movement.roi"}
+PACKAGE_MODULES = {
+    "movement.quantify",
+    "movement.kinematics",
+    "movement.plot",
+    "movement.plots",
+    "movement.roi",
+}
 
 # Configure paths
 SCRIPT_DIR = Path(__file__).resolve().parent
