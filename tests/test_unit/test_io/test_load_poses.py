@@ -304,6 +304,25 @@ def test_load_from_bonsai_file_multiple_centroids(
     )
 
 
+def test_load_from_bonsai_file_crlf_line_endings(tmp_path):
+    """Test that Windows CRLF line endings in Bonsai CSV files are supported.
+
+    Bonsai's .NET CsvWriter uses WriteLine, which produces CRLF on Windows.
+    """
+    file_path = tmp_path / "bonsai_crlf.csv"
+    file_path.write_bytes(
+        b"Item3.Value.Centroid.X,Item3.Value.Centroid.Y\r\n"
+        b"1.0,2.0\r\n"
+        b"NaN,NaN\r\n"
+    )
+    ds = load_poses.from_bonsai_file(file_path)
+
+    assert ds.position.shape == (2, 2, 1, 1)
+    np.testing.assert_array_equal(
+        ds.position.values.squeeze(), [[1.0, 2.0], [np.nan, np.nan]]
+    )
+
+
 def test_load_from_bonsai_style_df_unprefixed_centroid():
     """Test that unprefixed "Centroid.X" and "Centroid.Y" columns are
     loaded and that any other columns are ignored.
