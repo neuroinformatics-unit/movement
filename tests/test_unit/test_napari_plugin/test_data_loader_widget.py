@@ -36,7 +36,9 @@ from qtpy.QtWidgets import (
 )
 
 from movement.io.load import get_supported_source_software
+from movement.napari.convert import LoadedData
 from movement.napari.layer_wiring import (
+    LOADED_DATA_KEY,
     MAX_FRAME_IDX_KEY,
     on_points_data_changed,
     set_point_symbol_by_edited,
@@ -344,7 +346,8 @@ def test_on_load_clicked_with_valid_file_path(
     """Test clicking 'Load' with a valid file path.
 
     This test checks that the `_on_load_clicked` method causes the following:
-    - creates the `data`, `features`, and `file_name` attributes
+    - sets the `file_name` attribute and stores the loaded data on the
+      Points layer
     - emits a series of expected log messages
     - adds a Points layer to the viewer (with the expected name)
     - sets the playback fps to the specified value
@@ -371,25 +374,11 @@ def test_on_load_clicked_with_valid_file_path(
     assert Path(data_loader_widget.file_path) == file_path
     assert data_loader_widget.file_name == file_path.name
 
-    # Check the attributes for loading data as layers are set
-    assert data_loader_widget.data is not None
-    assert data_loader_widget.features is not None
-    assert data_loader_widget.data_not_nan is not None
-
-    if is_bbox:
-        assert data_loader_widget.data_bboxes is not None
-    else:
-        # Only bounding boxes datasets should add bboxes data
-        assert data_loader_widget.data_bboxes is None
-
-    # Check the style attributes are set
-    assert data_loader_widget.color_feature is not None
-    assert data_loader_widget.color_feature_factorized is not None
-    assert data_loader_widget.text_feature is not None
-
-    # Check that a Points layer was added to the viewer
+    # Check that a Points layer was added to the viewer, with the
+    # loaded data stored in its metadata
     points_layer = viewer.layers[0]
     assert points_layer.name == f"points: {file_path.name}"
+    assert isinstance(points_layer.metadata[LOADED_DATA_KEY], LoadedData)
 
     # Check that a Tracks layer was added to the viewer
     tracks_layer = viewer.layers[1]

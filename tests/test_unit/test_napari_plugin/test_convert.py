@@ -7,7 +7,12 @@ import xarray as xr
 from pandas.testing import assert_frame_equal
 
 from movement.io import save_poses
-from movement.napari.convert import ds_to_napari_layers, napari_layers_to_ds
+from movement.napari.convert import (
+    LoadedData,
+    ds_to_napari_layers,
+    napari_layers_to_ds,
+)
+from movement.napari.layer_wiring import LOADED_DATA_KEY
 
 
 def set_some_confidence_values_to_nan(ds, individuals, time):
@@ -316,7 +321,6 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
 
     # simulate loader widget filtering of nans
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    features_with_nan["position_is_nan"] = ~valid_point_mask
 
     # napari_tracks is shape (N,4): (track_id, frame, y, x)
     # but our function is expecting the points layer (N,3): (frame, y, x)
@@ -327,13 +331,40 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
     features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, features, features_with_nan, attrs=ds.attrs
+        napari_points,
+        features,
+        LoadedData(napari_tracks, features_with_nan, ds.attrs),
     )
 
     xr.testing.assert_equal(
         reconstructed_ds,
         _nan_confidence_at_nan_pos(ds),
     )
+
+
+@pytest.mark.parametrize("fps", [None, 2.0])
+def test_roundtrip_with_offset_time(valid_poses_dataset, fps):
+    """Test the round trip for time coordinates not starting at 0.
+
+    The napari frame column is the index along the ``time`` axis,
+    so it must be mapped back onto the original time coordinates.
+    """
+    ds = valid_poses_dataset.copy(deep=True)
+    time = np.arange(ds.sizes["time"]) + 5
+    if fps is not None:
+        ds.attrs["fps"] = fps
+        time = time / fps
+    ds = ds.assign_coords(time=time)
+    napari_tracks, _, features_with_nans = ds_to_napari_layers(ds)
+
+    # No NaN positions, so every loaded point is live
+    reconstructed_ds = napari_layers_to_ds(
+        napari_tracks[:, 1:],
+        features_with_nans,
+        LoadedData(napari_tracks, features_with_nans, ds.attrs),
+    )
+
+    xr.testing.assert_equal(reconstructed_ds, ds)
 
 
 # NaN scenarios shared by the napari-layer round-trip tests below.
@@ -383,8 +414,7 @@ def test_napari_layers_to_ds(
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
         features=loader.points_layer.features,
-        features_with_nans=loader.features,
-        attrs=ds_loaded.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
 
     xr.testing.assert_equal(ds, _nan_confidence_at_nan_pos(ds_loaded))
@@ -404,8 +434,62 @@ def test_napari_layers_to_ds_bboxes_not_implemented():
         napari_layers_to_ds(
             points_as_napari=np.empty((0, 3)),
             features=pd.DataFrame({"individual": []}),
-            features_with_nans=pd.DataFrame(),
+            loaded=LoadedData(np.empty((0, 4)), pd.DataFrame()),
         )
+
+
+def test_added_point_with_stale_time_feature(valid_poses_dataset):
+    """Test that an added point is placed by its frame, not its ``time``.
+
+    Points added in napari inherit the features of the last selected
+    point, including ``time``, so the live ``time`` feature of an added
+    point may be stale. The reconstructed dataset should place the added
+    point's position and confidence at the frame it was added in.
+    """
+    ds = valid_poses_dataset.copy(deep=True)
+    ds["confidence"].loc[{"keypoint": "centroid", "individual": "id_0"}] = (
+        np.linspace(0.1, 1.0, ds.sizes["time"])
+    )
+    napari_tracks, _, features_with_nans = ds_to_napari_layers(ds)
+
+    # Treat the centroid of id_0 at frame 5 as missing at load
+    is_centroid_id_0 = (features_with_nans["keypoint"] == "centroid") & (
+        features_with_nans["individual"] == "id_0"
+    )
+    is_missing = (
+        is_centroid_id_0 & (features_with_nans["time"] == 5)
+    ).to_numpy()
+    loaded_tracks = napari_tracks.copy()
+    loaded_tracks[is_missing, 2:] = np.nan
+
+    # Re-add it in napari after selecting the same track at frame 4:
+    # the new point gets frame 5 but inherits frame 4's features
+    selected = (
+        is_centroid_id_0 & (features_with_nans["time"] == 4)
+    ).to_numpy()
+    napari_points = np.vstack(
+        (napari_tracks[~is_missing, 1:], napari_tracks[is_missing, 1:])
+    )
+    # napari layer features are a DataFrame with one row per live point
+    features = pd.concat(
+        (
+            features_with_nans[~is_missing],
+            features_with_nans[selected],
+        )
+    ).reset_index(drop=True)
+
+    reconstructed_ds = napari_layers_to_ds(
+        napari_points,
+        features,
+        LoadedData(loaded_tracks, features_with_nans, ds.attrs),
+    )
+
+    expected_ds = ds.copy(deep=True)
+    added_point = {"time": 5, "keypoint": "centroid", "individual": "id_0"}
+    expected_ds["confidence"].loc[added_point] = ds["confidence"].sel(
+        added_point | {"time": 4}
+    )
+    xr.testing.assert_equal(reconstructed_ds, expected_ds)
 
 
 @pytest.mark.parametrize("dtype", [float, object])
@@ -473,8 +557,7 @@ def test_edited_pose_napari_layers(
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
         features=loader.points_layer.features,
-        features_with_nans=loader.features,
-        attrs=ds_loaded.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
     # check if `edited` is boolean
     assert ds["edited"].dtype == bool
@@ -536,8 +619,7 @@ def test_dragged_point_round_trip(
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
         features=loader.points_layer.features,
-        features_with_nans=loader.features,
-        attrs=ds_loaded.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
     assert "edited" in ds
 
@@ -548,13 +630,14 @@ def test_dragged_point_round_trip(
     # Simulate the loader widget filtering out NaN position rows, then
     # convert back to a dataset again.
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    features_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
     # napari layer features are a DataFrame with one row per live point
     features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, features, features_with_nan, attrs=ds.attrs
+        napari_points,
+        features,
+        LoadedData(napari_tracks, features_with_nan, ds.attrs),
     )
 
     assert reconstructed_ds["edited"].dtype == bool
@@ -590,8 +673,7 @@ def test_removed_point_round_trip(
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        features_with_nans=loader.features,
-        attrs=ds_loaded.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
     assert ds["edited"].sel(time=2, individual="id_0", keypoint="centroid")
 
@@ -599,13 +681,14 @@ def test_removed_point_round_trip(
     # rows as the loader widget does, and convert back again.
     napari_tracks, _, features_with_nan = ds_to_napari_layers(ds)
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
-    features_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
     # napari layer features are a DataFrame with one row per live point
     features = features_with_nan.iloc[valid_point_mask].reset_index(drop=True)
 
     reconstructed_ds = napari_layers_to_ds(
-        napari_points, features, features_with_nan, attrs=ds.attrs
+        napari_points,
+        features,
+        LoadedData(napari_tracks, features_with_nan, ds.attrs),
     )
 
     xr.testing.assert_equal(reconstructed_ds, ds)
@@ -699,8 +782,7 @@ def test_removed_pose_napari_layers_restores_nans(
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        features_with_nans=loader.features,
-        attrs=ds_expected.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
 
     # Removed points are restored as NaN; nothing is dropped from the
@@ -769,8 +851,7 @@ def test_removed_point_marked_edited(
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        features_with_nans=loader.features,
-        attrs=ds_expected.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
     # check if `edited` is boolean
     assert ds["edited"].dtype == bool
@@ -825,8 +906,7 @@ def test_removed_pose_napari_layers_drops_empty_coord(
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        features_with_nans=loader.features,
-        attrs=ds_expected.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
     # No point was ever dragged, so the live features never gained an
     # `edited` key: deletion alone does not add the variable.
@@ -878,8 +958,7 @@ def test_removed_pose_napari_layers_empty_ds(
         napari_layers_to_ds(
             points_as_napari=points,
             features=features,
-            features_with_nans=loader.features,
-            attrs=ds_expected.attrs,
+            loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
         )
 
 
@@ -901,14 +980,14 @@ def test_never_detected_keypoint_dropped_on_round_trip(
     loader = loaded_data_loader(filepath, ds_in)
 
     # The keypoint survives loading; it is lost only on conversion back.
-    assert "left" in loader.features["keypoint"].unique()
+    loaded = loader.points_layer.metadata[LOADED_DATA_KEY]
+    assert "left" in loaded.features["keypoint"].unique()
 
     # No edits: hand the live layers straight back.
     ds_out = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
         features=loader.points_layer.features,
-        features_with_nans=loader.features,
-        attrs=ds_in.attrs,
+        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
     )
 
     assert "left" not in ds_out.coords["keypoint"]
