@@ -28,8 +28,8 @@ import numpy as np
 import xarray as xr
 
 from movement import sample_data
-from movement.kinematics import compute_velocity
-from movement.plots import plot_centroid_trajectory
+from movement.plot import plot_centroid_trajectory
+from movement.quantify import compute_velocity
 from movement.roi import PolygonOfInterest, load_rois
 
 # %%
@@ -455,7 +455,7 @@ distances_exterior_fig.show()
 # For the purposes of our example, we will define our "forward vector" as the
 # velocity vector between successive time-points, for each individual - we can
 # compute this from ``positions`` using
-# :func:`movement.kinematics.compute_velocity`.
+# :func:`movement.quantify.compute_velocity`.
 # We will also define our reference frame, or "global north" direction, to be
 # the direction of the positive x-axis.
 

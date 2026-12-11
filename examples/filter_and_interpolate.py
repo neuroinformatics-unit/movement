@@ -13,7 +13,7 @@ missing values.
 #   <https://github.com/b-peri>`_ of the
 #   `Keshavarzi Laboratory <https://www.keshavarzilab.com/>`_ at the
 #   University of Cambridge, as part of his work on the first
-#   functions in the :mod:`movement.filtering` module.
+#   functions in the :mod:`movement.clean` module.
 
 # %%
 # Imports
@@ -21,8 +21,8 @@ missing values.
 import json
 
 from movement import sample_data
-from movement.filtering import filter_by_confidence, interpolate_over_time
-from movement.kinematics import compute_velocity
+from movement.clean import filter_by_confidence, interpolate_over_time
+from movement.quantify import compute_velocity
 
 # %%
 # Load a sample dataset
@@ -81,12 +81,12 @@ ds.confidence.squeeze().plot.line(x="time", row="keypoint", aspect=2, size=2.5)
 # Encouragingly, some of the drops in confidence scores do seem to correspond
 # to the implausible jumps and spikes we had seen in the position.
 # We can use that to our advantage, by leveraging functions from the
-# :mod:`movement.filtering` module.
+# :mod:`movement.clean` module.
 
 # %%
 # Filter out points with low confidence
 # -------------------------------------
-# Using :func:`movement.filtering.filter_by_confidence`,
+# Using :func:`movement.clean.filter_by_confidence`,
 # we can filter out points with confidence scores below a certain threshold.
 # This function takes ``position`` and ``confidence`` as required arguments,
 # and accepts an optional ``threshold`` parameter,
@@ -124,7 +124,7 @@ ds.position.squeeze().plot.line(
 # %%
 # Interpolate over missing values
 # -------------------------------
-# Using  :func:`movement.filtering.interpolate_over_time`, we can
+# Using  :func:`movement.clean.interpolate_over_time`, we can
 # interpolate over gaps we've introduced in the pose tracks.
 # Here we use the default linear interpolation method (``method="linear"``)
 # and interpolate over gaps of 40 frames or less (``max_gap=40``).
@@ -154,7 +154,7 @@ ds.position.squeeze().plot.line(
 #   By default, interpolation does not apply to gaps at either end of the time
 #   series. In our case, the last few frames removed by filtering were not
 #   replaced by interpolation. Passing ``fill_value="extrapolate"`` to the
-#   :func:`interpolate_over_time()<movement.filtering.interpolate_over_time>`
+#   :func:`interpolate_over_time()<movement.clean.interpolate_over_time>`
 #   function would extrapolate the data to also fill the gaps at either end.
 #
 #   In general, you may pass any keyword arguments that are acceptable as

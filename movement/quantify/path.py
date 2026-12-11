@@ -22,7 +22,7 @@ from typing import Literal
 import numpy as np
 import xarray as xr
 
-from movement.kinematics.kinematics import compute_backward_displacement
+from movement.quantify.kinematics import compute_backward_displacement
 from movement.utils.logging import logger
 from movement.utils.reports import report_nan_values
 from movement.utils.vector import compute_norm, compute_signed_angle_2d
@@ -83,7 +83,7 @@ def compute_path_length(
        steps), which are omitted from the sum. Both policies underestimate
        the true path length in the presence of gaps, but ``"interpolate"``
        less so. For more control over handling missing values, use
-       :func:`~movement.filtering.interpolate_over_time` before calling
+       :func:`~movement.clean.interpolate_over_time` before calling
        this function.
 
     2. **Sampling rate sensitivity ('coastline paradox'):**
@@ -96,7 +96,7 @@ def compute_path_length(
 
     Examples
     --------
-    >>> from movement.kinematics import compute_path_length
+    >>> from movement.quantify import compute_path_length
 
     Compute the path length from the centroid trajectory of a poses
     dataset ``ds``:
@@ -193,7 +193,7 @@ def compute_path_straightness(
     :func:`compute_path_length` with ``nan_policy="interpolate"``, i.e. each
     missing segment is assumed to be travelled in a straight line between
     the two valid positions flanking it. For other ways of filling gaps, use
-    :func:`~movement.filtering.interpolate_over_time` before calling this
+    :func:`~movement.clean.interpolate_over_time` before calling this
     function.
 
     Note that the total path length :math:`L`, and therefore the straightness
@@ -202,7 +202,7 @@ def compute_path_straightness(
 
     Examples
     --------
-    >>> from movement.kinematics import compute_path_straightness
+    >>> from movement.quantify import compute_path_straightness
 
     Compute the straightness index from the centroid trajectory of a
     poses dataset ``ds``:
@@ -236,7 +236,7 @@ def compute_turning_angle(
     The turning angle at time ``t`` is the :func:`signed angle\
     <movement.utils.vector.compute_signed_angle_2d>` between two
     consecutive :func:`backward displacement\
-    <movement.kinematics.compute_backward_displacement>` vectors
+    <movement.quantify.compute_backward_displacement>` vectors
     at times ``t-1`` and ``t``.
     The returned angles are in radians, spanning the range :math:`(-\pi, \pi]`,
     unless ``in_degrees`` is set to ``True``.
@@ -266,7 +266,7 @@ def compute_turning_angle(
 
     See Also
     --------
-    movement.kinematics.compute_backward_displacement :
+    movement.quantify.compute_backward_displacement :
         The underlying function used to compute the displacement vectors.
     movement.utils.vector.compute_signed_angle_2d :
         The underlying function used to compute the signed angle
@@ -294,13 +294,13 @@ def compute_turning_angle(
     3. **NaN propagation:** ``NaN`` positions in the input propagate
        to ``NaN`` turning angles. A single missing position affects
        up to two turning angles (the incoming and outgoing steps).
-       Use :func:`movement.filtering.interpolate_over_time` to fill
+       Use :func:`movement.clean.interpolate_over_time` to fill
        positional gaps before computing turning angles if continuity
        is important.
 
     Examples
     --------
-    >>> from movement.kinematics import compute_turning_angle
+    >>> from movement.quantify import compute_turning_angle
 
     Compute turning angles from the centroid trajectory of a poses
     dataset ``ds``:
@@ -397,7 +397,7 @@ def compute_path_sinuosity(
     -----
     Step lengths are computed as the norm of backward displacement vectors
     via :func:`~movement.utils.vector.compute_norm` and
-    :func:`~movement.kinematics.compute_backward_displacement`.
+    :func:`~movement.quantify.compute_backward_displacement`.
     Turning angles are computed via :func:`compute_turning_angle`.
 
     NaN positions propagate to NaN step lengths and turning angles;
@@ -419,7 +419,7 @@ def compute_path_sinuosity(
 
     Examples
     --------
-    >>> from movement.kinematics import compute_path_sinuosity
+    >>> from movement.quantify import compute_path_sinuosity
 
     Compute sinuosity for the centroid trajectory of a poses dataset ``ds``:
 
@@ -524,7 +524,7 @@ def compute_directional_change(
 
     Examples
     --------
-    >>> from movement.kinematics import compute_directional_change
+    >>> from movement.quantify import compute_directional_change
 
     Compute directional change from the centroid trajectory of a
     poses dataset ``ds``:
@@ -652,7 +652,7 @@ def compute_path_emax(
 
     Examples
     --------
-    >>> from movement.kinematics import compute_path_emax
+    >>> from movement.quantify import compute_path_emax
 
     Compute E_max from the centroid trajectory of a poses dataset ``ds``:
 
@@ -745,7 +745,7 @@ def compute_path_deviation(
 
     Examples
     --------
-    >>> from movement.kinematics import compute_path_deviation
+    >>> from movement.quantify import compute_path_deviation
 
     Compute per-frame path deviation from the centroid trajectory of a
     poses dataset ``ds``:

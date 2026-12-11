@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from movement import kinematics
+from movement import quantify
 
 
 @pytest.fixture
@@ -81,19 +81,19 @@ def test_compute_forward_vector(valid_data_array_for_forward_vector):
     """Test that the correct output forward direction vectors
     are computed from a valid mock dataset.
     """
-    forward_vector = kinematics.compute_forward_vector(
+    forward_vector = quantify.compute_forward_vector(
         valid_data_array_for_forward_vector,
         "left_ear",
         "right_ear",
         camera_view="bottom_up",
     )
-    forward_vector_flipped = kinematics.compute_forward_vector(
+    forward_vector_flipped = quantify.compute_forward_vector(
         valid_data_array_for_forward_vector,
         "left_ear",
         "right_ear",
         camera_view="top_down",
     )
-    head_vector = kinematics.compute_head_direction_vector(
+    head_vector = quantify.compute_head_direction_vector(
         valid_data_array_for_forward_vector,
         "left_ear",
         "right_ear",
@@ -158,9 +158,7 @@ def test_compute_forward_vector_with_invalid_input(
 
     # Catch error
     with pytest.raises(expected_error, match=re.escape(expected_match_str)):
-        kinematics.compute_forward_vector(
-            input_data, keypoints[0], keypoints[1]
-        )
+        quantify.compute_forward_vector(input_data, keypoints[0], keypoints[1])
 
 
 @pytest.mark.parametrize(
@@ -184,7 +182,7 @@ def test_orientation_functions_reject_invalid_camera_view(
     such as ``"topdown"``) must raise a ValueError instead of silently
     using the ``"bottom_up"`` convention (see #1133).
     """
-    function = getattr(kinematics, function_name)
+    function = getattr(quantify, function_name)
     with pytest.raises(ValueError, match=re.escape("camera_view must be")):
         function(
             valid_data_array_for_forward_vector,
@@ -203,7 +201,7 @@ def test_nan_behavior_forward_vector(
     (``left_ear``).
     """
     nan_time = 1
-    forward_vector = kinematics.compute_forward_vector(
+    forward_vector = quantify.compute_forward_vector(
         valid_data_array_for_forward_vector_with_nan, "left_ear", "right_ear"
     )
     # trunk-ignore(bandit/B101)
@@ -323,12 +321,12 @@ class TestForwardVectorAngle:
             args_to_function["camera_view"] = "bottom_up"
 
         # mypy call here is angry, https://github.com/python/mypy/issues/1969
-        with_orientations_swapped = kinematics.compute_forward_vector_angle(
+        with_orientations_swapped = quantify.compute_forward_vector_angle(
             data=spinning_on_the_spot,
             reference_vector=reference_vector,
             **args_to_function,  # type: ignore[arg-type]
         )
-        without_orientations_swapped = kinematics.compute_forward_vector_angle(
+        without_orientations_swapped = quantify.compute_forward_vector_angle(
             data=spinning_on_the_spot,
             left_keypoint=left_keypoint,
             right_keypoint=right_keypoint,
@@ -360,14 +358,14 @@ class TestForwardVectorAngle:
         left_keypoint = "left"
         right_keypoint = "right"
 
-        in_radians = kinematics.compute_forward_vector_angle(
+        in_radians = quantify.compute_forward_vector_angle(
             data=spinning_on_the_spot,
             left_keypoint=left_keypoint,
             right_keypoint=right_keypoint,
             reference_vector=reference_vector,
             in_degrees=False,
         )
-        in_degrees = kinematics.compute_forward_vector_angle(
+        in_degrees = quantify.compute_forward_vector_angle(
             data=spinning_on_the_spot,
             left_keypoint=left_keypoint,
             right_keypoint=right_keypoint,
@@ -423,13 +421,13 @@ class TestForwardVectorAngle:
             deep=True, data=translated_data
         )
 
-        untranslated_output = kinematics.compute_forward_vector_angle(
+        untranslated_output = quantify.compute_forward_vector_angle(
             spinning_on_the_spot,
             left_keypoint=left_keypoint,
             right_keypoint=right_keypoint,
             reference_vector=reference_vector,
         )
-        translated_output = kinematics.compute_forward_vector_angle(
+        translated_output = quantify.compute_forward_vector_angle(
             spinning_on_the_spot,
             left_keypoint=left_keypoint,
             right_keypoint=right_keypoint,
@@ -450,13 +448,13 @@ class TestForwardVectorAngle:
         x_axis_as_tuple = (1.0, 0.0)
         x_axis_as_list = [1.0, 0.0]
 
-        pass_numpy = kinematics.compute_forward_vector_angle(
+        pass_numpy = quantify.compute_forward_vector_angle(
             spinning_on_the_spot, "left", "right", self.x_axis
         )
-        pass_tuple = kinematics.compute_forward_vector_angle(
+        pass_tuple = quantify.compute_forward_vector_angle(
             spinning_on_the_spot, "left", "right", x_axis_as_tuple
         )
-        pass_list = kinematics.compute_forward_vector_angle(
+        pass_list = quantify.compute_forward_vector_angle(
             spinning_on_the_spot, "left", "right", x_axis_as_list
         )
 
@@ -527,7 +525,7 @@ class TestAngularTimeDerivative:
         ``window // 2`` frames are NaN.
         """
         data = _rotating_vector(scale=3.0, time_in_frames=time_in_frames)
-        result = kinematics.compute_angular_time_derivative(
+        result = quantify.compute_angular_time_derivative(
             data, order=1, window=window
         )
         xr.testing.assert_identical(result.time, data.time)
@@ -551,7 +549,7 @@ class TestAngularTimeDerivative:
         angle = xr.DataArray(
             np.arange(5) * step, dims="time", coords={"time": np.arange(5)}
         )
-        result = kinematics.compute_angular_time_derivative(
+        result = quantify.compute_angular_time_derivative(
             _angle_to_vector(angle), order=1, window=window
         ).dropna("time")
         assert result.size > 0
@@ -567,9 +565,7 @@ class TestAngularTimeDerivative:
             angular_velocity=0.4, angular_acceleration=0.002, time=time
         )
         expected = {1: 0.4 + 0.002 * time, 2: np.full_like(time, 0.002)}
-        result = kinematics.compute_angular_time_derivative(
-            vector, order=order
-        )
+        result = quantify.compute_angular_time_derivative(vector, order=order)
         # One-sided differences at the edges spread one frame per order
         interior = slice(order, time.size - order)
         np.testing.assert_allclose(
@@ -592,7 +588,7 @@ class TestAngularTimeDerivative:
         def fitted_slope(frames):
             return np.polyfit(t[frames], unwrapped[frames], deg=1)[0]
 
-        result = kinematics.compute_angular_time_derivative(
+        result = quantify.compute_angular_time_derivative(
             _angle_to_vector(noisy_angle), order=1, window=window
         )
 
@@ -608,8 +604,8 @@ class TestAngularTimeDerivative:
     def test_window_reduces_noise(self, noisy_angle):
         """The windowed estimate is less noisy than the raw one."""
         vector = _angle_to_vector(noisy_angle)
-        raw = kinematics.compute_angular_time_derivative(vector, order=1)
-        windowed = kinematics.compute_angular_time_derivative(
+        raw = quantify.compute_angular_time_derivative(vector, order=1)
+        windowed = quantify.compute_angular_time_derivative(
             vector, order=1, window=7
         )
         assert windowed.std() < raw.std()
@@ -624,7 +620,7 @@ class TestAngularTimeDerivative:
         data = _rotating_vector(angular_velocity=1.0, angular_acceleration=4.0)
         t = data.time.values
         expected = {1: 1.0 + 4.0 * t, 2: np.full_like(t, 4.0), 3: 0 * t}[order]
-        result = kinematics.compute_angular_time_derivative(
+        result = quantify.compute_angular_time_derivative(
             data, order=order, window=window
         )
         # Edges are inexact (raw: one-sided differences, spreading one frame
@@ -654,7 +650,7 @@ class TestAngularTimeDerivative:
         """NaNs (including at the edges) do not raise, and stay local."""
         vector = _rotating_vector()
         vector[nan_frames] = np.nan
-        result = kinematics.compute_angular_time_derivative(
+        result = quantify.compute_angular_time_derivative(
             vector, order=order, window=window
         )
         # Raw differences spread each NaN by one frame per order
@@ -673,7 +669,7 @@ class TestAngularTimeDerivative:
             vector = _rotating_vector()
             vector[[0, 60]] = fill  # an edge and an interior frame
             results.append(
-                kinematics.compute_angular_time_derivative(
+                quantify.compute_angular_time_derivative(
                     vector, order=1, window=window
                 )
             )
@@ -695,7 +691,7 @@ class TestAngularTimeDerivative:
         """
         vector = _rotating_vector(angular_velocity=0.1, fps=1, n_frames=40)
         vector[10] = -vector[10]
-        result = kinematics.compute_angular_time_derivative(
+        result = quantify.compute_angular_time_derivative(
             vector, order=1, window=window
         )
         # NaNs compare as False, so are excluded here and checked separately
@@ -726,13 +722,13 @@ class TestAngularTimeDerivative:
             individual=["id_0", "id_1"]
         )
         data = _angle_to_vector(angles).transpose(*dims)
-        result = kinematics.compute_angular_time_derivative(
+        result = quantify.compute_angular_time_derivative(
             data, order=order, window=window
         )
         assert result.dims == tuple(d for d in dims if d != "space")
         # Each series matches its own result as a plain (time, space) input
         for individual in angles.individual.values:
-            alone = kinematics.compute_angular_time_derivative(
+            alone = quantify.compute_angular_time_derivative(
                 _angle_to_vector(angles.sel(individual=individual)),
                 order=order,
                 window=window,
@@ -747,13 +743,13 @@ class TestAngularTimeDerivative:
         "wrapper, order, name",
         [
             pytest.param(
-                kinematics.compute_angular_velocity,
+                quantify.compute_angular_velocity,
                 1,
                 "angular_velocity",
                 id="velocity",
             ),
             pytest.param(
-                kinematics.compute_angular_acceleration,
+                quantify.compute_angular_acceleration,
                 2,
                 "angular_acceleration",
                 id="acceleration",
@@ -766,7 +762,7 @@ class TestAngularTimeDerivative:
         """
         vector = _rotating_vector(angular_acceleration=4.0)
         vector.attrs["log"] = '[{"operation": "upstream"}]'
-        derivative = kinematics.compute_angular_time_derivative(
+        derivative = quantify.compute_angular_time_derivative(
             vector, order=order, window=window
         )
         assert derivative.name == "angular_time_derivative"
@@ -874,6 +870,6 @@ class TestAngularTimeDerivative:
         few time points raise appropriate errors.
         """
         with pytest.raises(expected_exception, match=match):
-            kinematics.compute_angular_time_derivative(
+            quantify.compute_angular_time_derivative(
                 data, **{"order": 1, **kwargs}
             )

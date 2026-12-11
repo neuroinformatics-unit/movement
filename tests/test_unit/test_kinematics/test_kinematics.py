@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from movement import kinematics
+from movement import quantify
 
 
 @pytest.mark.parametrize(
@@ -52,7 +52,7 @@ class TestComputeKinematics:
         """
         # Compute kinematic array from input dataset
         position = request.getfixturevalue(valid_dataset).position
-        kinematic_array = getattr(kinematics, f"compute_{kinematic_variable}")(
+        kinematic_array = getattr(quantify, f"compute_{kinematic_variable}")(
             position
         )
         assert kinematic_array.name == kinematic_variable
@@ -128,7 +128,7 @@ class TestComputeKinematics:
         # compute kinematic array
         valid_dataset = request.getfixturevalue(valid_dataset_with_nan)
         position = valid_dataset.position
-        kinematic_array = getattr(kinematics, f"compute_{kinematic_variable}")(
+        kinematic_array = getattr(quantify, f"compute_{kinematic_variable}")(
             position
         )
         assert kinematic_array.name == kinematic_variable
@@ -160,7 +160,7 @@ class TestComputeKinematics:
         """Test kinematics computation with an invalid dataset."""
         with expected_exception:
             position = request.getfixturevalue(invalid_dataset).position
-            getattr(kinematics, f"compute_{kinematic_variable}")(position)
+            getattr(quantify, f"compute_{kinematic_variable}")(position)
 
 
 @pytest.mark.parametrize(
@@ -176,7 +176,7 @@ def test_time_derivative_with_invalid_order(order, expected_exception):
     """Test that an error is raised when the order is non-positive."""
     data = np.arange(10)
     with expected_exception:
-        kinematics.compute_time_derivative(data, order=order)
+        quantify.compute_time_derivative(data, order=order)
 
 
 def test_forward_displacement_with_multiindex_coords():
@@ -211,7 +211,7 @@ def test_forward_displacement_with_multiindex_coords():
     )
 
     # This should not raise RuntimeError
-    result = kinematics.compute_forward_displacement(position)
+    result = quantify.compute_forward_displacement(position)
 
     # Verify correct output
     assert result.name == "forward_displacement"

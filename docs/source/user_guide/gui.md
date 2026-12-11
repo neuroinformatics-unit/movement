@@ -156,7 +156,7 @@ netCDF file with `movement`:
 
 ```python
 from movement.io import load_dataset, save_dataset
-from movement.filtering import rolling_filter
+from movement.clean import rolling_filter
 
 ds_orig = load_dataset(
     "path/to/my_data.h5", source_software="DeepLabCut", fps=30

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from movement.filtering import (
+from movement.clean import (
     filter_by_confidence,
     interpolate_over_time,
     rolling_filter,

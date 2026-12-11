@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 
-from movement.plots.trajectory import plot_centroid_trajectory
+from movement.plot.trajectory import plot_centroid_trajectory
 
 plt.switch_backend("Agg")  # to avoid pop-up window
 

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from movement.kinematics import (
+from movement.quantify import (
     compute_directional_change,
     compute_path_deviation,
     compute_path_emax,

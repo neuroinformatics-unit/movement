@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from movement.kinematics.distances import _cdist, compute_pairwise_distances
+from movement.quantify.distances import _cdist, compute_pairwise_distances
 
 
 @pytest.mark.parametrize(
