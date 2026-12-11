@@ -248,6 +248,7 @@ def test_on_browse_clicked(file_path, make_napari_viewer_proxy, mocker):
         ("LightningPose", "*.csv"),
         ("VIA-tracks", "*.csv"),
         ("COCO", "*.json"),
+        ("Bonsai", "*.csv"),
         ("movement", "*.nc"),
     ],
 )

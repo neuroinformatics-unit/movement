@@ -3,7 +3,7 @@
 import json
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Protocol
 
@@ -556,6 +556,113 @@ class ValidAniposeCSV:
                         f"Got: {columns}."
                     )
                 )
+
+
+# Header of a Bonsai ``ConnectedComponent`` centroid coordinate column,
+# e.g. "Centroid.X" or "Item3.Value.Centroid.X" (with a member-path prefix)
+_BONSAI_CENTROID_COLUMN = re.compile(
+    r"^(?:(?P<prefix>.+)\.)?Centroid\.(?P<coord>[XY])$"
+)
+
+
+def _bonsai_centroid_prefixes(columns: Iterable[Any]) -> list[str]:
+    """Return the prefixes of the Bonsai centroid X/Y column pairs.
+
+    Parameters
+    ----------
+    columns
+        Column names, e.g. the header row of a Bonsai .csv file.
+
+    Returns
+    -------
+    list[str]
+        Member-path prefix of each centroid column pair, in header order
+        (e.g. ``["Item3.Value"]``). An empty string denotes unprefixed
+        ``Centroid.X`` and ``Centroid.Y`` columns.
+
+    Raises
+    ------
+    ValueError
+        If there are no centroid columns, or if any of them is duplicated
+        or lacks its X/Y counterpart.
+
+    """
+    coords_by_prefix: dict[str, list[str]] = {}
+    for column in columns:
+        match = _BONSAI_CENTROID_COLUMN.match(str(column))
+        if match:
+            prefix = match["prefix"] or ""
+            coords_by_prefix.setdefault(prefix, []).append(match["coord"])
+    if not coords_by_prefix:
+        raise logger.error(
+            ValueError(
+                "No Bonsai centroid columns found in the header row. "
+                "Expected X/Y column pairs such as 'Centroid.X' and "
+                "'Centroid.Y', optionally with a prefix such as "
+                "'Item3.Value.'. Headerless Bonsai .csv files are not "
+                "supported."
+            )
+        )
+    invalid = {
+        prefix or "(no prefix)": coords
+        for prefix, coords in coords_by_prefix.items()
+        if sorted(coords) != ["X", "Y"]
+    }
+    if invalid:
+        raise logger.error(
+            ValueError(
+                "Each Bonsai centroid must have exactly one 'Centroid.X' "
+                "and one 'Centroid.Y' column with the same prefix. "
+                f"Got the following coordinates per prefix: {invalid}."
+            )
+        )
+    return list(coords_by_prefix)
+
+
+@define
+class ValidBonsaiCSV:
+    """Class for validating Bonsai centroid tracking .csv files.
+
+    Only headered .csv files written by Bonsai's ``CsvWriter`` that contain
+    one or more ``ConnectedComponent`` centroid column pairs are supported,
+    e.g. ``Item3.Value.Centroid.X`` and ``Item3.Value.Centroid.Y``.
+    Bonsai does not define a single .csv schema: the columns depend on the
+    workflow that produced the file.
+
+    Raises
+    ------
+    ValueError
+        If the file is empty, has no centroid X/Y column pairs in its
+        header row, has unpaired or duplicated centroid columns, or
+        has no data rows.
+
+    """
+
+    suffixes: ClassVar[set[str]] = {".csv"}
+    """Expected suffix(es) for the file."""
+
+    file: Path = field(
+        converter=Path,
+        validator=_file_validator(permission="r", suffixes=suffixes),
+    )
+    """Path to the Bonsai .csv file to validate."""
+
+    centroid_prefixes: list[str] = field(init=False, factory=list)
+    """Prefix of each centroid column pair found in the header row."""
+
+    @file.validator
+    def _file_contains_centroid_columns(self, attribute, value):
+        """Ensure the header has centroid column pairs and data follows."""
+        with open(value) as f:
+            header = f.readline().strip()
+            has_data_row = bool(f.readline().strip())
+        if not header:
+            raise logger.error(ValueError("The .csv file is empty."))
+        self.centroid_prefixes = _bonsai_centroid_prefixes(header.split(","))
+        if not has_data_row:
+            raise logger.error(
+                ValueError("The .csv file has a header row but no data rows.")
+            )
 
 
 @define

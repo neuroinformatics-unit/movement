@@ -549,6 +549,61 @@ def anipose_csv_file():
     )
 
 
+# ---------------- Bonsai file fixtures ----------------------------
+@pytest.fixture
+def bonsai_csv_file_factory(tmp_path):
+    """Return a factory that writes the given lines to a Bonsai-style
+    .csv file and returns its path.
+
+    The file contents are synthetic, modelled on the output of
+    Bonsai's ``CsvWriter``: a header row of member paths
+    (e.g. "Item2.Value.Centroid.X") followed by one row per frame.
+    """
+
+    def _make_file(lines, file_name="bonsai.csv"):
+        file_path = tmp_path / file_name
+        file_path.write_text("".join(f"{line}\n" for line in lines))
+        return file_path
+
+    return _make_file
+
+
+@pytest.fixture
+def bonsai_csv_file(bonsai_csv_file_factory):
+    """Return the path to a Bonsai .csv file with one centroid pair.
+
+    The file also contains image metadata, blob area and (unevenly spaced)
+    timestamp columns, which the loader ignores, and a frame in which no
+    centroid was detected (NaN).
+    """
+    return bonsai_csv_file_factory(
+        [
+            "Item1.Width,Item1.Height,Item2.Value.Centroid.X,"
+            "Item2.Value.Centroid.Y,Item2.Value.Area,Item2.Timestamp",
+            "640,480,10.5,20.25,100,2026-01-01T10:00:00.0000000+00:00",
+            "640,480,NaN,NaN,0,2026-01-01T10:00:00.0200000+00:00",
+            "640,480,12.5,22.75,110,2026-01-01T10:00:00.0700000+00:00",
+        ]
+    )
+
+
+@pytest.fixture
+def bonsai_multi_centroid_csv_file(bonsai_csv_file_factory):
+    """Return the path to a Bonsai .csv file with two centroid pairs.
+
+    The pairs are deliberately not in alphabetical order of their prefixes
+    ("Item4" before "Item2"), and their columns are interleaved.
+    """
+    return bonsai_csv_file_factory(
+        [
+            "Item4.Centroid.X,Item2.Centroid.X,Item2.Centroid.Y,"
+            "Item4.Centroid.Y",
+            "1.0,2.0,3.0,4.0",
+            "5.0,6.0,7.0,8.0",
+        ]
+    )
+
+
 # ---------------- netCDF file fixtures ----------------------------
 @pytest.fixture
 def valid_netcdf_file():

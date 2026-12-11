@@ -3,6 +3,7 @@
 import warnings
 
 import numpy as np
+import pandas as pd
 import pytest
 import xarray as xr
 
@@ -251,6 +252,127 @@ def test_load_from_anipose_file():
         "r-edge",
         "r-middle",
     ]
+
+
+@pytest.mark.parametrize(
+    "fps, expected_time",
+    [(None, [0, 1, 2]), (10, [0.0, 0.1, 0.2])],
+    ids=["no fps", "fps=10"],
+)
+def test_load_from_bonsai_file(bonsai_csv_file, fps, expected_time, helpers):
+    """Test that loading centroid tracks from a Bonsai .csv file with one
+    centroid pair returns a single-individual, single-keypoint Dataset,
+    with NaN centroids and confidence, and time based on frame order only.
+    """
+    ds = load_poses.from_bonsai_file(bonsai_csv_file, fps=fps)
+    expected_values = {
+        **expected_values_poses,
+        "source_software": "Bonsai",
+        "file_path": bonsai_csv_file,
+        "fps": fps,
+    }
+    helpers.assert_valid_dataset(ds, expected_values)
+    assert ds.position.shape == (3, 2, 1, 1)
+    assert ds.coords["keypoint"].values.tolist() == ["centroid"]
+    assert ds.coords["individual"].values.tolist() == ["id_0"]
+    # The frame without a detection (NaN centroid) remains NaN
+    np.testing.assert_array_equal(
+        ds.position.sel(keypoint="centroid", individual="id_0").values,
+        [[10.5, 20.25], [np.nan, np.nan], [12.5, 22.75]],
+    )
+    # Bonsai centroids have no confidence scores
+    assert ds.confidence.isnull().all()
+    # The (unevenly spaced) timestamps in the file are not used
+    np.testing.assert_allclose(ds.coords["time"].values, expected_time)
+
+
+def test_load_from_bonsai_file_multiple_centroids(
+    bonsai_multi_centroid_csv_file,
+):
+    """Test that each centroid pair becomes one individual, named in the
+    order in which the pairs first appear in the header row.
+    """
+    ds = load_poses.from_bonsai_file(bonsai_multi_centroid_csv_file)
+    assert ds.coords["individual"].values.tolist() == ["id_0", "id_1"]
+    centroids = ds.position.sel(keypoint="centroid")
+    # "Item4" columns come first in the header, so they map to id_0
+    np.testing.assert_array_equal(
+        centroids.sel(individual="id_0").values, [[1.0, 4.0], [5.0, 8.0]]
+    )
+    np.testing.assert_array_equal(
+        centroids.sel(individual="id_1").values, [[2.0, 3.0], [6.0, 7.0]]
+    )
+
+
+def test_load_from_bonsai_file_crlf_line_endings(tmp_path):
+    """Test that Windows CRLF line endings in Bonsai CSV files are supported.
+
+    Bonsai's .NET CsvWriter uses WriteLine, which produces CRLF on Windows.
+    """
+    file_path = tmp_path / "bonsai_crlf.csv"
+    file_path.write_bytes(
+        b"Item3.Value.Centroid.X,Item3.Value.Centroid.Y\r\n"
+        b"1.0,2.0\r\n"
+        b"NaN,NaN\r\n"
+    )
+    ds = load_poses.from_bonsai_file(file_path)
+
+    assert ds.position.shape == (2, 2, 1, 1)
+    np.testing.assert_array_equal(
+        ds.position.values.squeeze(), [[1.0, 2.0], [np.nan, np.nan]]
+    )
+
+
+def test_load_from_bonsai_style_df_unprefixed_centroid():
+    """Test that unprefixed "Centroid.X" and "Centroid.Y" columns are
+    loaded and that any other columns are ignored.
+    """
+    df = pd.DataFrame(
+        {
+            "Centroid.X": [1.0, np.nan],
+            "Centroid.Y": [2.0, np.nan],
+            "Area": [5.0, 0.0],
+        }
+    )
+    ds = load_poses.from_bonsai_style_df(df)
+    assert ds.position.shape == (2, 2, 1, 1)
+    assert ds.attrs["source_software"] == "Bonsai"
+    np.testing.assert_array_equal(
+        ds.position.values.squeeze(), [[1.0, 2.0], [np.nan, np.nan]]
+    )
+
+
+@pytest.mark.parametrize(
+    "value, expected_error_message",
+    [
+        ("abc", "contains non-numeric values"),
+        ("", "contains non-numeric values"),
+        ("nan", "contains non-numeric values"),
+        ("inf", "contains infinite values"),
+        ("-Infinity", "contains infinite values"),
+    ],
+    ids=["text", "empty", "lowercase nan", "inf", "-Infinity"],
+)
+def test_load_from_bonsai_file_invalid_values(
+    bonsai_csv_file_factory, value, expected_error_message
+):
+    """Test that non-numeric or infinite centroid coordinates raise an
+    error. Only "NaN", as written by Bonsai, is accepted as missing.
+    """
+    file_path = bonsai_csv_file_factory(
+        ["Centroid.X,Centroid.Y", "1.0,2.0", f"{value},3.0"]
+    )
+    with pytest.raises(ValueError, match=expected_error_message):
+        load_poses.from_bonsai_file(file_path)
+
+
+def test_load_from_bonsai_style_df_boolean_centroid():
+    """Test that boolean centroid columns are rejected as non-numeric,
+    rather than being silently converted to 0 and 1.
+    """
+    df = pd.DataFrame({"Centroid.X": [True, False], "Centroid.Y": [1.0, 2.0]})
+    with pytest.raises(ValueError, match="contains non-numeric values"):
+        load_poses.from_bonsai_style_df(df)
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"rate": 10.0, "starting_time": 0.0}])
