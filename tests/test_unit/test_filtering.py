@@ -1,3 +1,4 @@
+import json
 from contextlib import nullcontext as does_not_raise
 
 import numpy as np
@@ -6,6 +7,7 @@ import xarray as xr
 
 from movement.filtering import (
     filter_by_confidence,
+    filter_by_displacement,
     interpolate_over_time,
     rolling_filter,
     savgol_filter,
@@ -323,3 +325,289 @@ def test_filter_by_confidence_on_proofread_data(
         0 if keep_points_with_nan_confidence else ds.position.size
     )
     assert helpers.count_nans(position_filtered) == expected_n_nans
+
+
+def _make_1d_track(
+    x_values: list[float],
+    y_values: list[float] | None = None,
+    time_coords: list[float] | None = None,
+) -> xr.DataArray:
+    """Build a minimal 2D poses position DataArray along one keypoint."""
+    n_frames = len(x_values)
+    y_vals = [0.0] * n_frames if y_values is None else y_values
+    coords_time = np.arange(n_frames) if time_coords is None else time_coords
+    arr = np.stack([x_values, y_vals], axis=1)[:, :, None, None].astype(float)
+    return xr.DataArray(
+        arr,
+        dims=("time", "space", "keypoint", "individual"),
+        coords={
+            "time": coords_time,
+            "space": ["x", "y"],
+            "keypoint": ["centroid"],
+            "individual": ["id_0"],
+        },
+        name="position",
+    )
+
+
+class TestFilterByDisplacement:
+    """Test temporal displacement outlier filtering."""
+
+    @pytest.mark.parametrize(
+        "mode, expected_nan_times",
+        [
+            ("bidirectional", [3]),
+            ("backward", [3, 4]),
+            ("forward", [2, 3]),
+        ],
+    )
+    def test_single_frame_spike_modes(self, mode, expected_nan_times):
+        """Compare bidirectional vs unidirectional 1-frame spike handling."""
+        pos = _make_1d_track([0.0, 1.0, 2.0, 50.0, 3.0, 4.0])
+        filtered = filter_by_displacement(
+            pos, max_displacement=5.0, mode=mode, print_report=True
+        )
+        nan_mask = (
+            filtered.isnull().any("space").isel(keypoint=0, individual=0)
+        )
+        assert list(np.flatnonzero(nan_mask.values)) == expected_nan_times
+        assert "log" in filtered.attrs
+        log_entries = json.loads(filtered.attrs["log"])
+        assert log_entries[-1]["operation"] == "filter_by_displacement"
+
+    @pytest.mark.parametrize(
+        "x_values, expected_nan_times",
+        [
+            ([50.0, 1.0, 2.0, 3.0], [0]),
+            ([1.0, 2.0, 3.0, 50.0], [3]),
+            ([1.0, 50.0, 2.0, 3.0], [1]),
+            ([1.0, 2.0, 50.0, 3.0], [2]),
+            ([50.0, 1.0], []),
+            ([0.0, 1.0, 2.0, 50.0, 51.0, 52.0], []),
+        ],
+        ids=[
+            "start_boundary_spike",
+            "end_boundary_spike",
+            "near_start_interior_spike",
+            "near_end_interior_spike",
+            "two_frame_ambiguous",
+            "permanent_step_no_return",
+        ],
+    )
+    def test_bidirectional_boundaries_and_permanent_step(
+        self, x_values, expected_nan_times
+    ):
+        """Catch edge spikes without misflagging valid neighbors."""
+        pos = _make_1d_track(x_values)
+        filtered = filter_by_displacement(
+            pos, max_displacement=5.0, mode="bidirectional"
+        )
+        nan_mask = (
+            filtered.isnull().any("space").isel(keypoint=0, individual=0)
+        )
+        assert list(np.flatnonzero(nan_mask.values)) == expected_nan_times
+
+    @pytest.mark.parametrize(
+        "x_values, max_cluster_size, expected_nan_times",
+        [
+            ([12.0, 32.0, 35.0, 30.0, 15.0, 11.0, 13.0], 3, [1, 2, 3]),
+            ([10.0, 12.0, 32.0, 35.0, 30.0, 15.0, 11.0, 13.0], 2, []),
+            ([0.0, 50.0, 80.0, 81.0, 2.0, 3.0], 3, [1, 2, 3]),
+            ([0.0, 1.0, 50.0, 51.0, 100.0, 101.0], 2, []),
+            ([0.0, 50.0, np.nan, 51.0, 2.0], 3, [2]),
+            ([0.0, 50.0, 1.0, 2.0], 3, [1]),
+            ([50.0, 1.0], 3, []),
+        ],
+        ids=[
+            "three_frame_cluster_caught",
+            "cluster_exceeds_max_cluster_size",
+            "multi_jump_cluster_caught",
+            "non_returning_steps_ignored",
+            "preexisting_nan_not_bridged",
+            "single_spike_with_cluster_mode",
+            "two_frames_with_cluster_mode",
+        ],
+    )
+    def test_clustered_outliers(
+        self, x_values, max_cluster_size, expected_nan_times
+    ):
+        """Detect bounded outlier clusters flanked by entry/exit jumps."""
+        pos = _make_1d_track(x_values)
+        filtered = filter_by_displacement(
+            pos,
+            max_displacement=10.0,
+            mode="bidirectional",
+            max_cluster_size=max_cluster_size,
+        )
+        nan_mask = (
+            filtered.isnull().any("space").isel(keypoint=0, individual=0)
+        )
+        assert list(np.flatnonzero(nan_mask.values)) == expected_nan_times
+
+    def test_min_displacement_and_combined_bounds(self):
+        """Filter out stationary jitter below min_displacement and spikes."""
+        # Frames 0..2 stationary (<0.5), 3..5 moving (~2.0), frame 6 spike
+        pos = _make_1d_track([0.0, 0.1, 0.15, 2.2, 4.3, 6.4, 50.0, 8.5, 10.6])
+        filtered = filter_by_displacement(
+            pos,
+            min_displacement=0.5,
+            max_displacement=10.0,
+            mode="bidirectional",
+        )
+        nan_mask = (
+            filtered.isnull().any("space").isel(keypoint=0, individual=0)
+        )
+        assert list(np.flatnonzero(nan_mask.values)) == [0, 1, 6]
+
+    @pytest.mark.parametrize(
+        "mode, expected_nan_times",
+        [
+            ("backward", [1]),
+            ("forward", [0]),
+        ],
+    )
+    def test_min_displacement_unidirectional_and_equality(
+        self, mode, expected_nan_times
+    ):
+        """Test unidirectional min_displacement and boundary equality."""
+        # Step norms: 0.1, 0.5 (== min), 2.0
+        pos = _make_1d_track([0.0, 0.1, 0.6, 2.6])
+        filtered = filter_by_displacement(pos, min_displacement=0.5, mode=mode)
+        nan_mask = (
+            filtered.isnull().any("space").isel(keypoint=0, individual=0)
+        )
+        # Step of exact length 0.5 is NOT < 0.5, so only 0.1 is dropped
+        assert list(np.flatnonzero(nan_mask.values)) == expected_nan_times
+
+        # Verify strict > for max_displacement (step == 5.0 is kept)
+        exact_max = _make_1d_track([0.0, 5.0, 10.0])
+        assert (
+            filter_by_displacement(exact_max, max_displacement=5.0)
+            .notnull()
+            .all()
+        )
+
+    def test_cluster_selective_per_keypoint_and_individual(
+        self, valid_poses_dataset
+    ):
+        """Cluster filtering isolates only the corrupted keypoint/id."""
+        pos = valid_poses_dataset.position.copy()
+        pos.loc[
+            {"time": [3, 4], "keypoint": "left", "individual": "id_0"}
+        ] += 40.0
+        filtered = filter_by_displacement(
+            pos,
+            max_displacement=5.0,
+            mode="bidirectional",
+            max_cluster_size=2,
+        )
+        left_0 = filtered.sel(keypoint="left", individual="id_0")
+        assert left_0.sel(time=[3, 4]).isnull().all()
+        assert left_0.drop_sel(time=[3, 4]).notnull().all()
+        assert (
+            filtered.sel(keypoint="centroid", individual="id_0")
+            .notnull()
+            .all()
+        )
+        assert filtered.sel(individual="id_1").notnull().all()
+
+    def test_missing_required_dims_raises(self):
+        """Missing time or space dimensions raise ValueError."""
+        no_time = xr.DataArray(
+            np.zeros((2, 1)),
+            dims=("space", "individual"),
+            coords={"space": ["x", "y"], "individual": ["id_0"]},
+        )
+        with pytest.raises(ValueError, match="time"):
+            filter_by_displacement(no_time, max_displacement=5.0)
+
+        no_y = xr.DataArray(
+            np.zeros((3, 1)),
+            dims=("time", "space"),
+            coords={"time": [0, 1, 2], "space": ["x"]},
+        )
+        with pytest.raises(ValueError, match="space"):
+            filter_by_displacement(no_y, max_displacement=5.0)
+
+    @pytest.mark.parametrize(
+        "valid_dataset",
+        list_all_valid_datasets,
+    )
+    def test_on_valid_datasets_and_seconds(
+        self, valid_dataset, helpers, request
+    ):
+        """Works on 2D poses/bboxes with/without NaNs and non-integer time."""
+        ds = request.getfixturevalue(valid_dataset).copy()
+        ds.coords["time"] = ds.coords["time"] * 0.1
+        pos = ds.position.copy()
+        # Baseline step norm in fixtures is sqrt(2) ~= 1.414
+        pos.loc[{"time": pos.time.isel(time=5), "individual": "id_0"}] += 50.0
+        filtered = filter_by_displacement(
+            pos, max_displacement=5.0, mode="bidirectional"
+        )
+        assert helpers.count_nans(filtered) > helpers.count_nans(pos)
+        assert list(filtered.dims) == list(pos.dims)
+
+    def test_3d_transposed_and_short_time(self):
+        """Supports 3D coords, transposed dims, and <2 time frames."""
+        pos_3d = xr.DataArray(
+            np.array(
+                [
+                    [[0.0, 0.0, 0.0]],
+                    [[1.0, 1.0, 1.0]],
+                    [[1.0, 1.0, 50.0]],
+                    [[2.0, 2.0, 2.0]],
+                ]
+            ).transpose(1, 0, 2),
+            dims=("individual", "time", "space"),
+            coords={
+                "individual": ["id_0"],
+                "time": [0, 1, 2, 3],
+                "space": ["x", "y", "z"],
+            },
+        )
+        filtered = filter_by_displacement(pos_3d, max_displacement=5.0)
+        assert list(filtered.dims) == ["individual", "time", "space"]
+        assert filtered.sel(time=2).isnull().all()
+        assert filtered.sel(time=[0, 1, 3]).notnull().all()
+
+        short = pos_3d.isel(time=[0])
+        short_filtered = filter_by_displacement(
+            short, max_displacement=5.0, print_report=True
+        )
+        xr.testing.assert_equal(short_filtered, short)
+
+    @pytest.mark.parametrize(
+        "kwargs, match",
+        [
+            ({}, "At least one"),
+            ({"max_displacement": -1.0}, "non-negative"),
+            ({"min_displacement": -0.5}, "non-negative"),
+            (
+                {"min_displacement": 5.0, "max_displacement": 2.0},
+                "cannot be greater",
+            ),
+            ({"max_displacement": 5.0, "mode": "invalid"}, "Invalid mode"),
+            (
+                {"max_displacement": 5.0, "max_cluster_size": 0},
+                "positive integer",
+            ),
+            (
+                {"max_displacement": 5.0, "max_cluster_size": True},
+                "positive integer",
+            ),
+            (
+                {
+                    "max_displacement": 5.0,
+                    "mode": "backward",
+                    "max_cluster_size": 2,
+                },
+                "only supported when mode='bidirectional'",
+            ),
+        ],
+    )
+    def test_invalid_arguments_raise(self, kwargs, match):
+        """Invalid arguments raise descriptive ValueErrors."""
+        pos = _make_1d_track([0.0, 1.0, 2.0])
+        with pytest.raises(ValueError, match=match):
+            filter_by_displacement(pos, **kwargs)
