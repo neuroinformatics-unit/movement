@@ -1,3 +1,4 @@
+import json
 from contextlib import nullcontext as does_not_raise
 
 import numpy as np
@@ -5,6 +6,7 @@ import pytest
 import xarray as xr
 
 from movement.filtering import (
+    filter_by,
     filter_by_confidence,
     interpolate_over_time,
     rolling_filter,
@@ -323,3 +325,322 @@ def test_filter_by_confidence_on_proofread_data(
         0 if keep_points_with_nan_confidence else ds.position.size
     )
     assert helpers.count_nans(position_filtered) == expected_n_nans
+
+
+@pytest.fixture
+def position_and_filter_values():
+    """Return a small position array and numeric filter values.
+
+    The position array has dimensions ``time`` and ``space`` and contains
+    no NaNs. The filter values span ``time`` only, and include a value
+    exactly equal to 0.6 and a NaN.
+    """
+    position = xr.DataArray(
+        np.arange(10, dtype=float).reshape(5, 2),
+        dims=("time", "space"),
+        coords={"time": np.arange(5), "space": ["x", "y"]},
+    )
+    filter_values = xr.DataArray(
+        [0.2, 0.5, 0.6, 0.9, np.nan],
+        dims="time",
+        coords={"time": np.arange(5)},
+    )
+    return position, filter_values
+
+
+@pytest.mark.parametrize(
+    "mask_type",
+    ["all_true", "all_false", "mixed"],
+)
+@pytest.mark.parametrize(
+    "valid_dataset_no_nans",
+    list_valid_datasets_without_nans,
+)
+def test_filter_by_boolean_mask(valid_dataset_no_nans, mask_type, request):
+    """Test that points are kept where a boolean mask is True and
+    converted to NaN where it is False, without altering the inputs or
+    the dimensions and coordinates of the data.
+    """
+    ds = request.getfixturevalue(valid_dataset_no_nans)
+    # The mask spans every dimension of position except ``space``,
+    # like the ``edited`` array produced by the napari plugin.
+    mask = {
+        "all_true": xr.ones_like(ds.confidence, dtype=bool),
+        "all_false": xr.zeros_like(ds.confidence, dtype=bool),
+        "mixed": ds.confidence >= 0.6,
+    }[mask_type]
+    position_before, mask_before = ds.position.copy(), mask.copy()
+
+    position_filtered = filter_by(ds.position, mask)
+
+    # Output has the same dims and coords as the input
+    assert position_filtered.dims == ds.position.dims
+    xr.testing.assert_identical(
+        position_filtered.coords.to_dataset(),
+        ds.position.coords.to_dataset(),
+    )
+    # NaNs are exactly where the mask is False, across all ``space`` coords
+    expected_nans = ~mask.broadcast_like(ds.position).transpose(
+        *ds.position.dims
+    )
+    np.testing.assert_array_equal(
+        position_filtered.isnull().values, expected_nans.values
+    )
+    # Kept values are unchanged
+    xr.testing.assert_equal(
+        position_filtered.where(mask), ds.position.where(mask)
+    )
+    # Inputs are not mutated
+    xr.testing.assert_identical(ds.position, position_before)
+    xr.testing.assert_identical(mask, mask_before)
+
+
+@pytest.mark.parametrize(
+    "threshold, keep_nan, expected_kept_times",
+    [
+        pytest.param(0.6, True, [2, 3, 4], id="equal to threshold is kept"),
+        pytest.param(0.6, False, [2, 3], id="drop NaN filter values"),
+        pytest.param(0.5, True, [1, 2, 3, 4], id="lower threshold"),
+        pytest.param(1.0, True, [4], id="all values below threshold"),
+        pytest.param(0.0, False, [0, 1, 2, 3], id="all values above"),
+        pytest.param(np.float64(0.6), True, [2, 3, 4], id="numpy threshold"),
+    ],
+)
+def test_filter_by_numeric_threshold(
+    position_and_filter_values, threshold, keep_nan, expected_kept_times
+):
+    """Test that points with a filter value greater than or equal to the
+    threshold are kept, and that points with a NaN filter value are kept
+    or dropped depending on ``keep_nan``.
+    """
+    position, filter_values = position_and_filter_values
+    position_before = position.copy()
+
+    position_filtered = filter_by(
+        position, filter_values, threshold=threshold, keep_nan=keep_nan
+    )
+
+    assert position_filtered.dims == position.dims
+    kept_times = position_filtered.time[
+        position_filtered.notnull().all("space")
+    ].values.tolist()
+    assert kept_times == expected_kept_times
+    # Dropped points are NaN across all ``space`` coords
+    dropped = position_filtered.drop_sel(time=expected_kept_times)
+    assert dropped.isnull().all()
+    # Kept points retain their original values
+    xr.testing.assert_equal(
+        position_filtered.sel(time=expected_kept_times),
+        position.sel(time=expected_kept_times),
+    )
+    xr.testing.assert_identical(position, position_before)
+
+
+def test_filter_by_integer_filter_array(position_and_filter_values):
+    """Test that integer filter arrays are treated as numeric."""
+    position, _ = position_and_filter_values
+    counts = xr.DataArray([0, 1, 2, 3, 4], dims="time")
+    position_filtered = filter_by(position, counts, threshold=2)
+    assert position_filtered.isel(time=[0, 1]).isnull().all()
+    assert position_filtered.isel(time=[2, 3, 4]).notnull().all()
+
+
+def test_filter_by_preserves_existing_nans(position_and_filter_values):
+    """Test that NaNs already present in the data remain NaN, even where
+    the filter would keep the point.
+    """
+    position, _ = position_and_filter_values
+    position = position.copy()
+    position[0, 0] = np.nan
+    mask = xr.DataArray([True] * 5, dims="time")
+    position_filtered = filter_by(position, mask)
+    assert position_filtered.isnull().sum() == 1
+    assert np.isnan(position_filtered[0, 0])
+
+
+def test_filter_by_transposed_filter_array(valid_poses_dataset):
+    """Test that the dimension order of the filter array does not matter,
+    and that the output keeps the dimension order of the data.
+    """
+    confidence = valid_poses_dataset.confidence
+    position = valid_poses_dataset.position
+    position_filtered = filter_by(
+        position, confidence.transpose(*confidence.dims[::-1]), threshold=0.6
+    )
+    assert position_filtered.dims == position.dims
+    xr.testing.assert_equal(
+        position_filtered, filter_by(position, confidence, threshold=0.6)
+    )
+
+
+@pytest.mark.parametrize(
+    "filter_array_factory, kwargs, expected_exception, match",
+    [
+        pytest.param(
+            lambda f: f.values,
+            {"threshold": 0.6},
+            TypeError,
+            "Expected filter_array to be an xarray.DataArray",
+            id="numpy array",
+        ),
+        pytest.param(
+            lambda f: f.astype(str),
+            {"threshold": 0.6},
+            TypeError,
+            "boolean or numeric dtype",
+            id="string dtype",
+        ),
+        pytest.param(
+            lambda f: f.astype(complex),
+            {"threshold": 0.6},
+            TypeError,
+            "boolean or numeric dtype",
+            id="complex dtype",
+        ),
+        pytest.param(
+            lambda f: f.expand_dims(individual=["id_0", "id_1"]),
+            {"threshold": 0.6},
+            ValueError,
+            r"dimensions \['individual'\] that are not present in data",
+            id="extra dimension",
+        ),
+        pytest.param(
+            lambda f: f.assign_coords(time=f.time + 1),
+            {"threshold": 0.6},
+            ValueError,
+            "sizes or coordinates of filter_array do not match",
+            id="shifted coordinates",
+        ),
+        pytest.param(
+            lambda f: f.isel(time=slice(0, 3)),
+            {"threshold": 0.6},
+            ValueError,
+            "sizes or coordinates of filter_array do not match",
+            id="different size",
+        ),
+        pytest.param(
+            lambda f: f >= 0.6,
+            {"threshold": 0.6},
+            ValueError,
+            "threshold must not be provided when filter_array is boolean",
+            id="threshold with boolean mask",
+        ),
+        pytest.param(
+            lambda f: f,
+            {},
+            ValueError,
+            "threshold must be provided when filter_array is numeric",
+            id="numeric without threshold",
+        ),
+        pytest.param(
+            lambda f: f,
+            {"threshold": "0.6"},
+            TypeError,
+            "Expected threshold to be a real number",
+            id="string threshold",
+        ),
+        pytest.param(
+            lambda f: f,
+            {"threshold": True},
+            TypeError,
+            "Expected threshold to be a real number",
+            id="boolean threshold",
+        ),
+        pytest.param(
+            lambda f: f,
+            {"threshold": np.nan},
+            ValueError,
+            "threshold must not be NaN",
+            id="NaN threshold",
+        ),
+    ],
+)
+def test_filter_by_invalid_inputs(
+    position_and_filter_values,
+    filter_array_factory,
+    kwargs,
+    expected_exception,
+    match,
+):
+    """Test that invalid filter arrays and thresholds raise informative
+    errors, instead of silently broadcasting or aligning the inputs.
+    """
+    position, filter_values = position_and_filter_values
+    with pytest.raises(expected_exception, match=match):
+        filter_by(position, filter_array_factory(filter_values), **kwargs)
+
+
+@pytest.mark.parametrize(
+    "threshold",
+    [None, 0.0, 0.6, 0.9, 1.0],
+    ids=lambda t: f"threshold={t}",
+)
+@pytest.mark.parametrize(
+    "keep_points_with_nan_confidence",
+    [True, False],
+    ids=["keep NaN confidence", "drop NaN confidence"],
+)
+@pytest.mark.parametrize(
+    "valid_dataset_no_nans",
+    list_valid_datasets_without_nans,
+)
+def test_filter_by_confidence_matches_previous_implementation(
+    valid_dataset_no_nans, threshold, keep_points_with_nan_confidence, request
+):
+    """Test that ``filter_by_confidence``, now a wrapper of ``filter_by``,
+    gives the same output as its previous implementation, including its
+    default threshold of 0.6 (``threshold=None`` uses the default).
+    """
+    ds = request.getfixturevalue(valid_dataset_no_nans)
+    confidence = ds.confidence.copy()
+    confidence.loc[{"time": [0, 1], "individual": "id_0"}] = np.nan
+    kwargs = {
+        "keep_points_with_nan_confidence": keep_points_with_nan_confidence
+    }
+    if threshold is not None:
+        kwargs["threshold"] = threshold
+
+    position_filtered = filter_by_confidence(ds.position, confidence, **kwargs)
+
+    # Previous implementation of filter_by_confidence
+    threshold = 0.6 if threshold is None else threshold
+    keep = confidence >= threshold
+    if keep_points_with_nan_confidence:
+        keep = keep | confidence.isnull()
+    xr.testing.assert_equal(position_filtered, ds.position.where(keep))
+    # Equivalent call to the generic function
+    xr.testing.assert_equal(
+        position_filtered,
+        filter_by(
+            ds.position,
+            confidence,
+            threshold=threshold,
+            keep_nan=keep_points_with_nan_confidence,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "filter_func, filter_kwargs",
+    [
+        (filter_by, {"threshold": 0.6}),
+        (filter_by_confidence, {}),
+    ],
+)
+def test_filter_by_logs_and_reports(
+    valid_poses_dataset, filter_func, filter_kwargs, capsys
+):
+    """Test that each function logs a single operation under its own name,
+    and that ``print_report`` prints NaN reports for input and output.
+    """
+    position_filtered = filter_func(
+        valid_poses_dataset.position,
+        valid_poses_dataset.confidence,
+        print_report=True,
+        **filter_kwargs,
+    )
+    log = json.loads(position_filtered.attrs["log"])
+    assert [entry["operation"] for entry in log] == [filter_func.__name__]
+    report = capsys.readouterr().out
+    assert "input" in report
+    assert "output" in report
