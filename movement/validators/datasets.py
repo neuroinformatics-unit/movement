@@ -262,9 +262,10 @@ class _BaseDatasetInputs(ABC):
         time_coords: NDArray[np.floating] | NDArray[np.integer] = (
             self.frame_array.squeeze(axis=1)  # type: ignore[union-attr]
         )
-        dataset_attrs: dict[str, str | float | None] = {
-            "source_software": self.source_software,
-        }
+        dataset_attrs: dict[str, str | float] = {}
+        # Only add source_software if known, as None can't be saved to netCDF
+        if self.source_software is not None:
+            dataset_attrs["source_software"] = self.source_software
         time_unit: Literal["seconds", "frames"] = "frames"
         if self.fps:
             time_coords = time_coords / self.fps
