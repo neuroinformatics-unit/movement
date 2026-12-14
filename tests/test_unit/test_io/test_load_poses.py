@@ -4,6 +4,7 @@ import warnings
 
 import numpy as np
 import pytest
+import sleap_io as sio
 import xarray as xr
 
 from movement.io import load_poses
@@ -73,6 +74,172 @@ def test_load_from_sleap_slp_file_or_h5_file_returns_same(slp_file, h5_file):
     ds_from_slp = load_poses.from_sleap_file(slp_file_path)
     ds_from_h5 = load_poses.from_sleap_file(h5_file_path)
     xr.testing.assert_allclose(ds_from_h5, ds_from_slp)
+
+
+def _write_slp_fixture(
+    file_path,
+    frame_specs,
+    *,
+    with_track=False,
+):
+    """Write a minimal SLEAP .slp file for testing."""
+    skeleton = sio.Skeleton([sio.Node("head"), sio.Node("tail")])
+    video = sio.Video(filename="dummy.mp4")
+    track = sio.Track("mouse_0") if with_track else None
+    labeled_frames = []
+    for frame_idx, entries in frame_specs:
+        instances = []
+        for pts, use_track, is_user in entries:
+            inst_track = track if use_track else None
+            if is_user:
+                inst = sio.Instance.from_numpy(
+                    np.asarray(pts, dtype=float),
+                    skeleton=skeleton,
+                    track=inst_track,
+                )
+            else:
+                inst = sio.PredictedInstance.from_numpy(
+                    np.asarray(pts, dtype=float),
+                    skeleton=skeleton,
+                    point_scores=np.array([0.9, 0.8]),
+                    track=inst_track,
+                )
+            instances.append(inst)
+        labeled_frames.append(
+            sio.LabeledFrame(
+                video=video, frame_idx=frame_idx, instances=instances
+            )
+        )
+    sio.save_slp(
+        sio.Labels(
+            labeled_frames=labeled_frames,
+            videos=[video],
+            skeletons=[skeleton],
+            tracks=[track] if track is not None else [],
+        ),
+        file_path.as_posix(),
+    )
+    return file_path
+
+
+def test_sleap_untracked_multi_instance_warns_and_keeps_last(tmp_path, caplog):
+    """Warn when a trackless .slp file drops extra instances per frame."""
+    slp_path = _write_slp_fixture(
+        tmp_path / "untracked_multi.slp",
+        [
+            (
+                0,
+                [
+                    ([[1.0, 1.0], [2.0, 2.0]], False, False),
+                    ([[3.0, 3.0], [4.0, 4.0]], False, False),
+                    ([[5.0, 5.0], [6.0, 6.0]], False, False),
+                ],
+            ),
+            (
+                1,
+                [
+                    ([[10.0, 10.0], [11.0, 11.0]], False, True),
+                    ([[20.0, 20.0], [21.0, 21.0]], False, True),
+                ],
+            ),
+        ],
+    )
+    with caplog.at_level("INFO"):
+        ds = load_poses.from_sleap_file(slp_path)
+
+    warnings_logged = [
+        r.getMessage() for r in caplog.records if r.levelname == "WARNING"
+    ]
+    assert len(warnings_logged) == 1
+    msg = warnings_logged[0]
+    assert "Dropped 3 untracked instance(s)" in msg
+    assert "up to 3 per frame" in msg
+    assert "only the last instance per frame was kept" in msg
+    guide_url = (
+        "https://docs.sleap.ai/latest/guides/tracking-and-proofreading/"
+    )
+    assert guide_url in msg
+    assert "Could not find SLEAP Track" in caplog.text
+    assert ds.individual.values.tolist() == ["id_0"]
+    np.testing.assert_allclose(
+        ds.position.isel(time=0, individual=0).values,
+        np.array([[5.0, 6.0], [5.0, 6.0]]),
+    )
+    np.testing.assert_allclose(
+        ds.position.isel(time=1, individual=0).values,
+        np.array([[20.0, 21.0], [20.0, 21.0]]),
+    )
+
+
+def test_sleap_untracked_single_instance_no_warning(tmp_path, caplog):
+    """Single-instance trackless .slp files log INFO only, without WARNING."""
+    slp_path = _write_slp_fixture(
+        tmp_path / "untracked_single.slp",
+        [
+            (0, [([[1.0, 2.0], [3.0, 4.0]], False, False)]),
+            (1, [([[5.0, 6.0], [7.0, 8.0]], False, False)]),
+        ],
+    )
+    with caplog.at_level("WARNING"):
+        load_poses.from_sleap_file(slp_path)
+    assert not caplog.records
+
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        load_poses.from_sleap_file(slp_path)
+    assert "Could not find SLEAP Track" in caplog.text
+
+
+def test_sleap_tracked_with_untracked_instances_warns(tmp_path, caplog):
+    """Warn when a tracked .slp file also contains untracked instances."""
+    slp_path = _write_slp_fixture(
+        tmp_path / "tracked_with_untracked.slp",
+        [
+            (
+                0,
+                [
+                    ([[1.0, 2.0], [3.0, 4.0]], True, False),
+                    ([[5.0, 5.0], [6.0, 6.0]], False, False),
+                    ([[7.0, 7.0], [8.0, 8.0]], False, True),
+                ],
+            ),
+            (
+                1,
+                [
+                    ([[9.0, 10.0], [11.0, 12.0]], True, False),
+                    ([[13.0, 13.0], [14.0, 14.0]], False, False),
+                ],
+            ),
+        ],
+        with_track=True,
+    )
+    with caplog.at_level("WARNING"):
+        ds = load_poses.from_sleap_file(slp_path)
+
+    assert len(caplog.records) == 1
+    msg = caplog.records[0].getMessage()
+    assert "Dropped 3 untracked instance(s)" in msg
+    assert "up to 2 per frame" in msg
+    assert "only tracked instances were kept" in msg
+    guide_url = (
+        "https://docs.sleap.ai/latest/guides/tracking-and-proofreading/"
+    )
+    assert guide_url in msg
+    assert ds.individual.values.tolist() == ["mouse_0"]
+    np.testing.assert_allclose(
+        ds.position.isel(time=0, individual=0).values,
+        np.array([[1.0, 3.0], [2.0, 4.0]]),
+    )
+
+
+def test_sleap_tracked_mixed_labels_no_warning(caplog):
+    """Tracked .slp files without untracked instances emit no warning."""
+    slp_path = pytest.DATA_PATHS.get(
+        "SLEAP_three-mice_Aeon_mixed-labels.predictions.slp"
+    )
+    with caplog.at_level("WARNING"):
+        load_poses.from_sleap_file(slp_path)
+    assert not caplog.records
 
 
 @pytest.mark.parametrize(
