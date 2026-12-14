@@ -10,7 +10,6 @@ from typing import Any, ClassVar, Literal, Protocol
 import h5py
 import jsonschema
 import numpy as np
-import orjson
 import pandas as pd
 import xarray as xr
 from attrs import Attribute, converters, define, field, validators
@@ -721,7 +720,7 @@ class ValidVIATracksCSV:
         # Try extracting frame number from the file attributes
         # (returns None if not defined)
         frame_numbers = pd.Series(
-            [orjson.loads(row).get("frame") for row in df["file_attributes"]]
+            [json.loads(row).get("frame") for row in df["file_attributes"]]
         )
 
         # If there is any None in the list, try extracting
@@ -799,8 +798,8 @@ class ValidVIATracksCSV:
             )
         ):
             # Parse dicts
-            shape_attrs = orjson.loads(shape_row)
-            region_attrs = orjson.loads(attr_row)
+            shape_attrs = json.loads(shape_row)
+            region_attrs = json.loads(attr_row)
 
             # Get shape data
             shape_name = shape_attrs.get("name")
