@@ -17,6 +17,7 @@ from movement.utils.logging import logger
 from movement.validators.datasets import ValidPosesInputs
 from movement.validators.files import (
     ValidAniposeCSV,
+    ValidBonsaiCSV,
     ValidCOCOKeypointResults,
     ValidDeepLabCutCSV,
     ValidDeepLabCutH5,
@@ -24,6 +25,7 @@ from movement.validators.files import (
     ValidNWBFile,
     ValidSleapAnalysis,
     ValidSleapLabels,
+    _bonsai_centroid_prefixes,
 )
 
 
@@ -958,6 +960,146 @@ def from_anipose_file(
     return from_anipose_style_df(
         anipose_df, fps=fps, individual_name=individual_name
     )
+
+
+def _bonsai_centroid_columns(prefix: str) -> tuple[str, str]:
+    """Return the X and Y column names of a Bonsai centroid pair."""
+    head = f"{prefix}." if prefix else ""
+    return f"{head}Centroid.X", f"{head}Centroid.Y"
+
+
+def from_bonsai_style_df(
+    df: pd.DataFrame,
+    fps: float | None = None,
+) -> xr.Dataset:
+    """Create a ``movement`` poses dataset from a Bonsai centroid dataframe.
+
+    Parameters
+    ----------
+    df
+        Dataframe with one row per frame and one or more pairs of
+        ``ConnectedComponent`` centroid columns, e.g.
+        ``Item3.Value.Centroid.X`` and ``Item3.Value.Centroid.Y``.
+        Any other columns are ignored.
+    fps
+        The number of frames per second in the video. If None (default),
+        the ``time`` coordinates will be in frame units.
+
+    Returns
+    -------
+    xarray.Dataset
+        ``movement`` dataset containing the centroid tracks, confidence
+        scores, and associated metadata.
+
+    Raises
+    ------
+    ValueError
+        If there are no valid centroid column pairs, or if any centroid
+        coordinate is non-numeric or infinite.
+
+    Notes
+    -----
+    Each centroid column pair becomes one individual with a single
+    keypoint named "centroid". Individuals are named "id_0", "id_1", etc.,
+    in the order in which the pairs appear in the dataframe. Column
+    prefixes are not used as names, as a pair need not correspond
+    to a distinct animal (e.g. it may track a region of interest).
+
+    Missing centroids (NaN) are kept as NaN. Bonsai centroids carry no
+    confidence scores, so ``confidence`` is set to NaN.
+
+    Each row is treated as one frame, so the ``time`` coordinates are
+    frame numbers (or seconds, if ``fps`` is given). Any timestamp
+    columns are ignored: the ``time`` coordinates do not reflect the
+    recorded timestamps, which may be unevenly spaced.
+
+    """
+    prefixes = _bonsai_centroid_prefixes(df.columns)
+    tracks = []
+    for prefix in prefixes:
+        xy_columns = _bonsai_centroid_columns(prefix)
+        for column in xy_columns:
+            if not pd.api.types.is_numeric_dtype(
+                df[column]
+            ) or pd.api.types.is_bool_dtype(df[column]):
+                raise logger.error(
+                    ValueError(
+                        f"Centroid column '{column}' contains non-numeric "
+                        "values."
+                    )
+                )
+            if np.isinf(df[column].to_numpy(dtype=float)).any():
+                raise logger.error(
+                    ValueError(
+                        f"Centroid column '{column}' contains infinite values."
+                    )
+                )
+        tracks.append(df[list(xy_columns)].to_numpy(dtype=float))
+
+    # Stack tracks to (time, space, individual), then add a keypoint axis
+    position_array = np.expand_dims(np.stack(tracks, axis=-1), axis=2)
+    mapping = {
+        prefix or "(no prefix)": f"id_{i}" for i, prefix in enumerate(prefixes)
+    }
+    logger.info(f"Mapped Bonsai centroid columns to individuals: {mapping}.")
+    return from_numpy(
+        position_array=position_array,
+        keypoint_names=["centroid"],
+        fps=fps,
+        source_software="Bonsai",
+    )
+
+
+@register_loader("Bonsai", file_validators=[ValidBonsaiCSV])
+def from_bonsai_file(file: str | Path, fps: float | None = None) -> xr.Dataset:
+    """Create a ``movement`` poses dataset from a Bonsai centroid .csv file.
+
+    Parameters
+    ----------
+    file
+        Path to a headered .csv file written by Bonsai's ``CsvWriter``,
+        containing one or more ``ConnectedComponent`` centroid column
+        pairs, e.g. ``Item3.Value.Centroid.X`` and
+        ``Item3.Value.Centroid.Y``.
+    fps
+        The number of frames per second in the video. If None (default),
+        the ``time`` coordinates will be in frame units.
+
+    Returns
+    -------
+    xarray.Dataset
+        ``movement`` dataset containing the centroid tracks, confidence
+        scores, and associated metadata.
+
+    See Also
+    --------
+    movement.io.load_poses.from_bonsai_style_df
+
+    Notes
+    -----
+    Bonsai does not define a single .csv schema: the columns depend on the
+    workflow that produced the file. This loader only reads the centroid
+    columns, and only "NaN" is accepted as a missing value, as written by
+    Bonsai for undetected centroids. Headerless files are not supported.
+    See :func:`from_bonsai_style_df` for how centroids are mapped to
+    individuals and how time is handled.
+
+    """
+    valid_file = cast("ValidBonsaiCSV", file)
+    columns = [
+        column
+        for prefix in valid_file.centroid_prefixes
+        for column in _bonsai_centroid_columns(prefix)
+    ]
+    df = pd.read_csv(
+        valid_file.file,
+        usecols=columns,
+        keep_default_na=False,
+        na_values=["NaN"],
+    )
+    ds = from_bonsai_style_df(df, fps=fps)
+    ds.attrs["source_file"] = valid_file.file.as_posix()
+    return ds
 
 
 @register_loader("NWB", file_validators=[ValidNWBFile])

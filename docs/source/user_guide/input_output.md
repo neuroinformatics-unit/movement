@@ -35,6 +35,7 @@ and can be [loaded from](target-load-data) and [saved to](target-save-data) the 
 | [COCO](coco:)                                                               | COCO         | COCO keypoint detection [results](coco:format-results) .json file, optionally with a COCO [annotations](coco:format-data) .json file | Pose        | Load                 |
 | [VGG Image Annotator](via:)                                                 | VIA          | .csv file for [tracks annotation](via:docs/face_track_annotation.html)                                                    | Bounding box         | Load & Save          |
 | [Neurodata Without Borders](https://nwb-overview.readthedocs.io/en/latest/) | NWB          | .nwb file or NWBFile object with the [ndx-pose extension](https://github.com/rly/ndx-pose)                                | Pose                 | Load & Save          |
+| [Bonsai](https://bonsai-rx.org)                                             |              | [centroid tracking](target-format-bonsai) .csv file, or corresponding pandas DataFrame                                    | Pose                 | Load                 |
 | Any                                                                         |              | NumPy arrays                                                                                                              | Pose or Bounding box | Load & Save\*\*      |
 
 \*SLEAP files can only be saved in the analysis .h5 format.
@@ -524,6 +525,57 @@ for file in nwb_files:
     with NWBHDF5IO(f"{file.identifier}.nwb", "w") as io:
         io.write(file)
 ```
+::::
+
+::::{dropdown} Bonsai
+:name: target-format-bonsai
+
+**Load** (centroid tracking .csv)
+
+[Bonsai](https://bonsai-rx.org) does not define a single .csv format:
+the columns written by its `CsvWriter` operator depend on the workflow.
+`movement` currently supports headered .csv files containing one or more
+X/Y column pairs of blob centroids (`ConnectedComponent.Centroid`),
+such as `Item3.Value.Centroid.X` and `Item3.Value.Centroid.Y`.
+Headerless files (written with `IncludeHeader` disabled) are not supported,
+nor are pose files from the Bonsai SLEAP or DeepLabCut packages.
+
+To load such a file:
+```python
+ds = load_dataset("/path/to/file.csv", source_software="Bonsai", fps=30)
+```
+
+This is equivalent to calling {func}`~movement.io.load_poses.from_bonsai_file`:
+```python
+from movement.io import load_poses
+
+ds = load_poses.from_bonsai_file("/path/to/file.csv", fps=30)
+```
+
+You can also load any pandas DataFrame `df` with such centroid columns:
+```python
+ds = load_poses.from_bonsai_style_df(df, fps=30)
+```
+
+The centroid columns are mapped to a `movement` poses dataset as follows:
+- Each centroid column pair becomes one individual with a single keypoint named `"centroid"`.
+  Individuals are named `"id_0"`, `"id_1"`, etc., in the order in which the pairs appear in the header.
+  Pairs are not assumed to correspond to distinct animals; for example, they may track separate regions of interest.
+- Centroids that were not detected (written as `NaN` by Bonsai) remain `NaN`.
+- Bonsai centroids carry no confidence scores, so `confidence` is set to `NaN`.
+- All other columns are ignored.
+
+:::{note}
+Timestamp columns (e.g. `Item3.Timestamp`) are currently not used.
+Each row is treated as one frame, so the `time` coordinates are
+frame numbers, or seconds computed from the `fps` you provide.
+They do not reflect the recorded timestamps, which may be unevenly spaced
+(e.g. due to dropped frames).
+:::
+
+**Save**
+
+Not supported.
 ::::
 
 ::::{dropdown} NumPy

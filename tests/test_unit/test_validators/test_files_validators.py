@@ -12,6 +12,7 @@ from attrs import define, field
 from movement.validators.files import (
     DEFAULT_FRAME_REGEXP,
     ValidAniposeCSV,
+    ValidBonsaiCSV,
     ValidCOCOKeypointAnnotations,
     ValidCOCOKeypointResults,
     ValidDeepLabCutCSV,
@@ -494,6 +495,78 @@ def test_anipose_csv_validator(input, expected_context, request):
     file_path = request.getfixturevalue(input)
     with expected_context:
         ValidAniposeCSV(file_path)
+
+
+@pytest.mark.parametrize(
+    "lines, expected_prefixes",
+    [
+        (
+            [
+                "Item1.Width,Item2.Value.Centroid.X,Item2.Value.Centroid.Y",
+                "640,1.0,2.0",
+            ],
+            ["Item2.Value"],
+        ),
+        (["Centroid.X,Centroid.Y", "NaN,NaN"], [""]),
+        (
+            [
+                "Item4.Centroid.X,Item2.Centroid.X,Item2.Centroid.Y,"
+                "Item4.Centroid.Y",
+                "1,2,3,4",
+            ],
+            ["Item4", "Item2"],
+        ),
+    ],
+    ids=["prefixed pair", "unprefixed pair", "two pairs in header order"],
+)
+def test_bonsai_csv_validator_valid(
+    bonsai_csv_file_factory, lines, expected_prefixes
+):
+    """Test ValidBonsaiCSV finds the centroid column pairs, in header order."""
+    file_path = bonsai_csv_file_factory(lines)
+    assert ValidBonsaiCSV(file_path).centroid_prefixes == expected_prefixes
+
+
+@pytest.mark.parametrize(
+    "lines, expected_error_message",
+    [
+        ([], "file is empty"),
+        (["Centroid.X,Centroid.Y"], "has a header row but no data rows"),
+        (["1.0,2.0", "3.0,4.0"], "No Bonsai centroid columns found"),
+        (
+            ["Centroid.Position.X,Centroid.Position.Y", "1.0,2.0"],
+            "No Bonsai centroid columns found",
+        ),
+        (["Item2.Centroid.X,Item2.Area", "1.0,5"], "exactly one"),
+        (["Item2.Centroid.X,Item3.Centroid.Y", "1.0,2.0"], "exactly one"),
+        (["Centroid.X,Centroid.X,Centroid.Y", "1.0,1.0,2.0"], "exactly one"),
+    ],
+    ids=[
+        "empty file",
+        "header only",
+        "no header",
+        "SLEAP-style centroid",
+        "missing Y column",
+        "mismatched prefixes",
+        "duplicated X column",
+    ],
+)
+def test_bonsai_csv_validator_invalid(
+    bonsai_csv_file_factory, lines, expected_error_message
+):
+    """Test ValidBonsaiCSV raises an informative error for invalid files."""
+    file_path = bonsai_csv_file_factory(lines)
+    with pytest.raises(ValueError, match=expected_error_message):
+        ValidBonsaiCSV(file_path)
+
+
+def test_bonsai_csv_validator_wrong_suffix(bonsai_csv_file_factory):
+    """Test ValidBonsaiCSV rejects files without a .csv suffix."""
+    file_path = bonsai_csv_file_factory(
+        ["Centroid.X,Centroid.Y", "1.0,2.0"], file_name="bonsai.txt"
+    )
+    with pytest.raises(ValueError, match="Expected file with suffix"):
+        ValidBonsaiCSV(file_path)
 
 
 @pytest.mark.parametrize(

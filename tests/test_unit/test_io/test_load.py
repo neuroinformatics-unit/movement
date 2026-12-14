@@ -17,6 +17,8 @@ AUTO_SOURCE_SOFTWARE_CASES = [
     ("anipose_csv_file", "Anipose"),
     ("via_tracks_csv", "VIA-tracks"),
     ("nwbfile_object", "NWB"),
+    ("bonsai_csv_file", "Bonsai"),
+    ("bonsai_multi_centroid_csv_file", "Bonsai"),
 ]
 
 
@@ -71,6 +73,7 @@ def test_register_loader_decorator(
         ("Anipose", "movement.io.load_poses.from_anipose_file"),
         ("NWB", "movement.io.load_poses.from_nwb_file"),
         ("VIA-tracks", "movement.io.load_bboxes.from_via_tracks_file"),
+        ("Bonsai", "movement.io.load_poses.from_bonsai_file"),
         ("movement", "movement.io.load._from_netcdf_file"),
         ("Unknown", None),
     ],
@@ -116,6 +119,7 @@ def test_load_dataset_delegates_correctly(
         ("sleap_slp_file", "SLEAP", {"fps": 30}, does_not_raise()),
         ("dlc_h5_file", "DeepLabCut", {"fps": 30}, does_not_raise()),
         ("lp_csv_file", "LightningPose", {"fps": 30}, does_not_raise()),
+        ("bonsai_csv_file", "Bonsai", {"fps": 30}, does_not_raise()),
         (
             "anipose_csv_file",
             "Anipose",
