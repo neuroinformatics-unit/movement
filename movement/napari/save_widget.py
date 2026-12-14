@@ -8,8 +8,7 @@ from qtpy.QtWidgets import QFileDialog, QFormLayout, QPushButton, QWidget
 from movement.io import save_dataset
 from movement.napari.convert import napari_layers_to_ds
 from movement.napari.loader_widgets import (
-    DATASET_ATTRS_KEY,
-    POINTS_FEATURES_KEY,
+    LOADED_DATA_KEY,
     POINTS_LAYER_KEY,
 )
 from movement.utils.logging import logger
@@ -89,8 +88,7 @@ class DataSaver(QWidget):
             ds = napari_layers_to_ds(
                 points_as_napari=layer.data,
                 features=layer.features,
-                features_with_nans=layer.metadata[POINTS_FEATURES_KEY],
-                attrs=layer.metadata[DATASET_ATTRS_KEY],
+                loaded=layer.metadata[LOADED_DATA_KEY],
             )
             save_dataset(ds, valid_path)
         except Exception as e:

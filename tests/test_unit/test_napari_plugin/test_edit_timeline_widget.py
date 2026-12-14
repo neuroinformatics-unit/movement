@@ -10,17 +10,14 @@ from napari.layers.base import ActionType
 from napari.utils.theme import get_theme
 
 from movement.io import save_dataset
-from movement.napari.convert import napari_layers_to_ds
+from movement.napari.convert import LoadedData, napari_layers_to_ds
 from movement.napari.edit_timeline_widget import (
     DRAG_THRESHOLD_PIXELS,
     MIN_VISIBLE_FRAMES,
     EditTimelineWidget,
 )
 from movement.napari.layer_wiring import removed_points
-from movement.napari.loader_widgets import (
-    DATASET_ATTRS_KEY,
-    POINTS_FEATURES_KEY,
-)
+from movement.napari.loader_widgets import LOADED_DATA_KEY
 
 
 def _bar_colors(edit_timeline_widget):
@@ -312,9 +309,17 @@ def test_reselecting_the_active_layer_is_a_noop(
 
 
 def _layer_with_loaded_state(features, live_rows):
-    """Mock a Points layer whose live rows are a subset of ``features``."""
+    """Mock a Points layer whose live rows are a subset of ``features``.
+
+    The ``position_is_nan`` column of ``features`` marks the rows loaded
+    with a NaN position.
+    """
+    position_is_nan = features["position_is_nan"].to_numpy()
+    features = features.drop(columns="position_is_nan")
+    loaded_data = np.zeros((len(features), 4))
+    loaded_data[position_is_nan, 2:] = np.nan
     return Mock(
-        metadata={POINTS_FEATURES_KEY: features},
+        metadata={LOADED_DATA_KEY: LoadedData(loaded_data, features)},
         data=np.array([[i, 0.0, 0.0] for i in live_rows]).reshape(-1, 3),
         features=features.iloc[live_rows].reset_index(drop=True),
     )
@@ -409,8 +414,7 @@ def _saved_removals(layer):
     ds = napari_layers_to_ds(
         points_as_napari=layer.data,
         features=layer.features,
-        features_with_nans=layer.metadata[POINTS_FEATURES_KEY],
-        attrs=layer.metadata[DATASET_ATTRS_KEY],
+        loaded=layer.metadata[LOADED_DATA_KEY],
     )
     removed = (ds["edited"] & ds["position"].isnull().all("space")).transpose(
         "time", "keypoint", "individual"

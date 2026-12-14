@@ -28,7 +28,6 @@ from qtpy.QtWidgets import (
 
 from movement.napari.layer_wiring import (
     MAX_FRAME_IDX_KEY,
-    POINTS_POSITION_KEY,
     TRACKS_LAYER_KEY,
     active_movement_points_layer,
     frame_axis_is_sliced,
@@ -117,7 +116,9 @@ class EditControlsWidget(QWidget):
         layer = active_movement_points_layer(self.viewer)
         if (
             layer is not None
-            and POINTS_POSITION_KEY in layer.metadata
+            # Only poses layers get the edits_reset event, so only they
+            # can be reset
+            and hasattr(layer.events, "edits_reset")
             and layer.metadata.get(TRACKS_LAYER_KEY) in self.viewer.layers
         ):
             return layer
@@ -396,13 +397,15 @@ class EditTimelineWidget(QWidget):
         # (frame, individual) pairs to draw as bars.
         features = self.active_layer.features
         moved_points = []
-        if "edited" in features and features["edited"].any():
+        if "edited" in features:
             edited = features["edited"].to_numpy(dtype=bool)
-            frames = self.active_layer.data[:, 0]
-            moved_points = [
-                (frames[idx], individuals[idx])
-                for idx in np.nonzero(edited)[0]
-            ]
+            moved_points = list(
+                zip(
+                    self.active_layer.data[edited, 0],
+                    individuals[edited],
+                    strict=True,
+                )
+            )
         all_points = moved_points + list(
             zip(removed_frames, removed_individuals, strict=True)
         )
