@@ -49,10 +49,10 @@ from movement.napari.loader_widgets import (
 
 
 # ------------------- tests for widget instantiation--------------------------#
-def test_data_loader_widget_instantiation(make_napari_viewer_proxy):
+def test_data_loader_widget_instantiation(headless_napari_viewer, qapp):
     """Test that the loader widget is properly instantiated."""
     # Instantiate the data loader widget
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    data_loader_widget = DataLoader(headless_napari_viewer)
 
     # Check that the widget has the expected number of rows
     assert data_loader_widget.layout().rowCount() == 4
@@ -92,23 +92,23 @@ def test_data_loader_widget_instantiation(make_napari_viewer_proxy):
 # --------test connection between widget methods and buttons/events----------#
 @pytest.mark.parametrize("button", ["browse", "load"])
 def test_button_connected_to_on_clicked(
-    make_napari_viewer_proxy, mocker, button
+    headless_napari_viewer, qapp, mocker, button
 ):
     """Test that clicking a button calls the right function."""
     mock_method = mocker.patch(
         f"movement.napari.loader_widgets.DataLoader._on_{button}_clicked"
     )
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    data_loader_widget = DataLoader(headless_napari_viewer)
     button = data_loader_widget.findChild(QPushButton, f"{button}_button")
     button.click()
     mock_method.assert_called_once()
 
 
-def test_source_software_combo_items(make_napari_viewer_proxy):
+def test_source_software_combo_items(headless_napari_viewer, qapp):
     """Test that the combo lists all registered loaders the GUI supports,
     plus the netCDF option, and excludes the unsupported ones.
     """
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    data_loader_widget = DataLoader(headless_napari_viewer)
     combo = data_loader_widget.source_software_combo
     items = {combo.itemText(i) for i in range(combo.count())}
     expected = (
@@ -118,14 +118,14 @@ def test_source_software_combo_items(make_napari_viewer_proxy):
 
 
 def test_source_software_combo_connected_to_handler(
-    make_napari_viewer_proxy, mocker
+    headless_napari_viewer, qapp, mocker
 ):
     """Test that changing the source software combo calls the right handler."""
     mock_method = mocker.patch(
         "movement.napari.loader_widgets.DataLoader._on_source_software_changed"
     )
     # Initializing the widget will trigger the first call in __init__
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    data_loader_widget = DataLoader(headless_napari_viewer)
 
     # Resetting the mock
     mock_method.reset_mock()
@@ -140,7 +140,7 @@ def test_source_software_combo_connected_to_handler(
     [Points, Image, Tracks, Labels, Shapes, Surface, Vectors],
 )
 def test_on_layer_added_and_deleted(
-    layer_type, sample_layer_data, make_napari_viewer_proxy, mocker
+    layer_type, sample_layer_data, headless_napari_viewer, qapp, mocker
 ):
     """Test the frame slider update is called when a layer is added/removed."""
     # Mock the frame slider check function.
@@ -153,7 +153,7 @@ def test_on_layer_added_and_deleted(
     )
 
     # Create a mock napari viewer and wire the mocked callback
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    data_loader_widget = DataLoader(headless_napari_viewer)
 
     # Add a sample layer to the viewer
     mock_layer = layer_type(
@@ -184,12 +184,12 @@ def test_on_layer_added_and_deleted(
     ],
 )
 def test_on_source_software_changed_sets_fps_state(
-    make_napari_viewer_proxy, choice, fps_enabled, tooltip_contains
+    headless_napari_viewer, qapp, choice, fps_enabled, tooltip_contains
 ):
     """Test that changing the source software updates the fps spinbox.
     Both the enabled/disabled state and the tooltip should be updated.
     """
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    data_loader_widget = DataLoader(headless_napari_viewer)
 
     # initial state: fps spinbox enabled with the default tooltip
     assert data_loader_widget.fps_spinbox.isEnabled()
@@ -219,14 +219,14 @@ def test_on_source_software_changed_sets_fps_state(
         "",  # empty string, simulate user canceling the dialog
     ],
 )
-def test_on_browse_clicked(file_path, make_napari_viewer_proxy, mocker):
+def test_on_browse_clicked(file_path, headless_napari_viewer, qapp, mocker):
     """Test that the _on_browse_clicked method correctly sets the
     file path in the QLineEdit widget (file_path_edit).
     The file path is provided by mocking the return of the
     QFileDialog.getOpenFileName method.
     """
     # Instantiate the napari viewer and the data loader widget
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Mock the QFileDialog.getOpenFileName method to return the file path
@@ -252,10 +252,10 @@ def test_on_browse_clicked(file_path, make_napari_viewer_proxy, mocker):
     ],
 )
 def test_on_browse_clicked_file_filters(
-    source_software, expected_file_filter, make_napari_viewer_proxy, mocker
+    source_software, expected_file_filter, headless_napari_viewer, qapp, mocker
 ):
     """Test that the file dialog is opened with the correct filters."""
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    data_loader_widget = DataLoader(headless_napari_viewer)
     data_loader_widget.source_software_combo.setCurrentText(source_software)
     mock_file_dialog = mocker.patch(
         "movement.napari.loader_widgets.QFileDialog.getOpenFileName",
@@ -338,7 +338,8 @@ def test_on_load_clicked_with_valid_file_path(
     source_software,
     tracks_array_shape,
     is_bbox,
-    make_napari_viewer_proxy,
+    headless_napari_viewer,
+    qapp,
     caplog,
 ):
     """Test clicking 'Load' with a valid file path.
@@ -350,7 +351,7 @@ def test_on_load_clicked_with_valid_file_path(
     - sets the playback fps to the specified value
     """
     # Instantiate the napari viewer and the data loader widget
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Set the file path to a valid file
@@ -447,7 +448,8 @@ def test_fps_handling_on_load(
     source_software,
     set_fps,
     expected_fps,
-    make_napari_viewer_proxy,
+    headless_napari_viewer,
+    qapp,
 ):
     """Test that FPS is correctly handled when loading files.
 
@@ -455,7 +457,7 @@ def test_fps_handling_on_load(
     For all other file types, the FPS should be the value set in the spinbox.
     """
     # Instantiate the napari viewer and the data loader widget
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Set the file path
@@ -497,7 +499,8 @@ def test_fps_handling_on_load(
     ids=["load-fails", "3d-data", "multiview-data"],
 )
 def test_on_load_clicked_with_invalid_file(
-    make_napari_viewer_proxy,
+    headless_napari_viewer,
+    qapp,
     mocker,
     fixture_name,
     source_software,
@@ -508,7 +511,7 @@ def test_on_load_clicked_with_invalid_file(
     shown as napari layers (e.g. 3D or multi-view), are shown to the user
     and no layers are added.
     """
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
     mock_show_error = mocker.patch("movement.napari.loader_widgets.show_error")
     file_path = request.getfixturevalue(fixture_name)
@@ -544,7 +547,8 @@ def test_dimension_slider_with_nans(
     nan_time_location,
     nan_individuals,
     nan_keypoints,
-    make_napari_viewer_proxy,
+    headless_napari_viewer,
+    qapp,
 ):
     """Test that the dimension slider is set to the total number of frames
     when data layers with NaNs are loaded, and stays there after a point edit.
@@ -572,7 +576,7 @@ def test_dimension_slider_with_nans(
         expected_frame = ds.coords["time"][-1]
 
     # Load the data loader widget
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Read sample data with a NaN at the specified
@@ -617,7 +621,7 @@ def test_dimension_slider_with_nans(
     ids=["long_first", "short_first"],
 )
 def test_dimension_slider_multiple_files(
-    list_input_data_files, make_napari_viewer_proxy, request
+    list_input_data_files, headless_napari_viewer, qapp, request
 ):
     """Test that the dimension slider is set to the maximum number of frames
     when multiple data layers are loaded.
@@ -635,7 +639,7 @@ def test_dimension_slider_multiple_files(
     max_frames = max(ds.sizes["time"] for ds in list_datasets)
 
     # Load the data loader widget
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Load each dataset in order
@@ -685,7 +689,8 @@ def test_dimension_slider_multiple_files(
 )
 def test_dimension_slider_with_deletion(
     list_input_data_files,
-    make_napari_viewer_proxy,
+    headless_napari_viewer,
+    qapp,
     request,
 ):
     """Test that the dimension slider is set to the correct range of frames
@@ -729,7 +734,7 @@ def test_dimension_slider_with_deletion(
     max_frames = max(ds.sizes["time"] for ds in list_datasets)
 
     # Load each dataset as a points layer in napari
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
     for file_path in list_paths:
         data_loader_widget.file_path_edit.setText(file_path.as_posix())
@@ -774,11 +779,12 @@ def test_dimension_slider_with_layer_types(
     input_file,
     source_software,
     sample_layer_data,
-    make_napari_viewer_proxy,
+    headless_napari_viewer,
+    qapp,
 ):
     """Test the slider update attends to all the expected layer types."""
     # Create a mock napari viewer
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Load a sample dataset as a points layer
@@ -806,10 +812,10 @@ def test_dimension_slider_with_layer_types(
     )
 
 
-def test_deletion_all_layers(make_napari_viewer_proxy):
+def test_deletion_all_layers(headless_napari_viewer, qapp):
     """Test there are no errors when all layers are deleted."""
     # Load the data loader widget
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Load a dataset
@@ -831,7 +837,7 @@ def test_deletion_all_layers(make_napari_viewer_proxy):
     ],
 )
 def test_empty_layer_excluded_from_frame_slider_update(
-    make_napari_viewer_proxy, add_layer
+    headless_napari_viewer, qapp, add_layer
 ):
     """Test that empty layers don't cause an error in frame slider update.
 
@@ -839,7 +845,7 @@ def test_empty_layer_excluded_from_frame_slider_update(
     not candidates in update_frame_slider_range and cannot contribute an
     extent of their own.
     """
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     loader = DataLoader(viewer)
     add_layer(viewer)
 
@@ -889,7 +895,8 @@ def test_empty_layer_excluded_from_frame_slider_update(
 def test_add_points_and_tracks_layer_style(
     filename,
     source_software,
-    make_napari_viewer_proxy,
+    headless_napari_viewer,
+    qapp,
     expected_text_property,
     expected_color_property,
     caplog,
@@ -899,7 +906,7 @@ def test_add_points_and_tracks_layer_style(
     following the expected properties.
     """
     # Instantiate the napari viewer and the data loader widget
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     data_loader_widget = DataLoader(viewer)
 
     # Load data
@@ -992,7 +999,7 @@ def test_add_points_and_tracks_layer_style(
     ids=["fewer than 16 individuals", "16 or more individuals"],
 )
 def test_boxes_layer_edge_colors_are_categorical(
-    filename, make_napari_viewer_proxy
+    filename, headless_napari_viewer, qapp
 ):
     """Test that box edges are coloured categorically, without warnings.
 
@@ -1004,7 +1011,7 @@ def test_boxes_layer_edge_colors_are_categorical(
     individual's points.
     """
     file_path = pytest.DATA_PATHS.get(filename)
-    loader = DataLoader(make_napari_viewer_proxy())
+    loader = DataLoader(headless_napari_viewer)
     loader.file_path_edit.setText(file_path.as_posix())
     loader.source_software_combo.setCurrentText("VIA-tracks")
     with warnings.catch_warnings(record=True) as record:
@@ -1358,7 +1365,7 @@ def test_on_points_data_changed_second_drag_extends_edited(
 
 
 def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
-    valid_poses_dataset, tmp_path, make_napari_viewer_proxy
+    valid_poses_dataset, tmp_path, headless_napari_viewer, qapp
 ):
     """Test that points already flagged as ``edited`` when a dataset is
     loaded are shown with the "ring" marker symbol immediately, without
@@ -1374,7 +1381,7 @@ def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
     file_path = tmp_path / "ds_with_edited.nc"
     ds.to_netcdf(file_path)
 
-    loader = DataLoader(make_napari_viewer_proxy())
+    loader = DataLoader(headless_napari_viewer)
     loader.file_path_edit.setText(str(file_path))
     loader.source_software_combo.setCurrentText("movement")
     loader._on_load_clicked()
