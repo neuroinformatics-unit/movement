@@ -15,9 +15,15 @@ from napari.components.dims import RangeTuple
 from napari.layers.base import ActionType
 from qtpy.QtCore import QCoreApplication, QEvent
 
+from movement.io import save_poses
+from movement.napari.convert import napari_layers_to_ds
 from movement.napari.layer_wiring import (
+    DATASET_ATTRS_KEY,
     MAX_FRAME_IDX_KEY,
+    POINTS_PROPERTIES_KEY,
     connect_viewer_callbacks,
+    get_missing_combinations,
+    set_add_target,
     update_frame_slider_range,
 )
 from movement.napari.loader_widgets import DataLoader
@@ -369,3 +375,145 @@ def test_frame_slider_range_ignores_row_count(headless_napari_viewer, rng):
     assert headless_napari_viewer.dims.range[0] == RangeTuple(
         0.0, N_FRAMES - 1, 1.0
     )
+
+
+@pytest.fixture
+def layers_with_missing_points(
+    valid_poses_dataset, loaded_data_loader, tmp_path
+):
+    """Return Points and Tracks layers of a dataset with missing points.
+
+    Two points are missing on frame 3: the ``id_1`` ``centroid`` and the
+    ``id_1`` ``left`` keypoints.
+    """
+    ds = valid_poses_dataset.copy(deep=True)
+    ds["position"].loc[
+        {"time": 3, "individual": "id_1", "keypoint": ["centroid", "left"]}
+    ] = np.nan
+    ds["confidence"].loc[
+        {"time": 3, "individual": "id_1", "keypoint": ["centroid", "left"]}
+    ] = np.nan
+    file_path = tmp_path / "gaps.csv"
+    save_poses.to_dlc_file(ds, file_path)
+    loader = loaded_data_loader(file_path, ds)
+    return loader.points_layer, loader.tracks_layer
+
+
+def simulate_point_add(points_layer, frame, y, x):
+    """Add a point like napari's "add points" tool does.
+
+    The new point inherits the properties of the last row, as napari
+    does when no point is selected.
+    """
+    points_layer.add([[frame, y, x]])
+
+
+def assert_layers_aligned(points_layer, tracks_layer):
+    """Check the Points and Tracks layers are row-aligned and sorted."""
+    assert len(points_layer.data) == len(tracks_layer.data)
+    np.testing.assert_array_equal(tracks_layer.data[:, 1:], points_layer.data)
+    for key in ("individual", "keypoint", "time"):
+        np.testing.assert_array_equal(
+            np.asarray(tracks_layer.properties[key]),
+            np.asarray(points_layer.properties[key]),
+        )
+    order = np.lexsort((tracks_layer.data[:, 1], tracks_layer.data[:, 0]))
+    np.testing.assert_array_equal(order, np.arange(len(order)))
+
+
+def test_get_missing_combinations(layers_with_missing_points):
+    """Test the missing pairs on a frame are listed."""
+    points_layer, _ = layers_with_missing_points
+    assert get_missing_combinations(points_layer, 3) == [
+        ("id_1", "centroid"),
+        ("id_1", "left"),
+    ]
+    assert get_missing_combinations(points_layer, 2) == []
+
+
+def test_added_point_is_flagged_as_edit(layers_with_missing_points):
+    """Test an added point becomes the first missing pair, flagged as edited.
+
+    Its time comes from its frame, not from the point whose properties
+    napari copied, and the Tracks layer gets a matching row.
+    """
+    points_layer, tracks_layer = layers_with_missing_points
+    n_points = len(points_layer.data)
+
+    simulate_point_add(points_layer, frame=3, y=50.0, x=60.0)
+
+    assert len(points_layer.data) == n_points + 1
+    assert_layers_aligned(points_layer, tracks_layer)
+    idx = int(
+        np.flatnonzero(
+            (points_layer.properties["time"] == 3)
+            & (points_layer.properties["individual"] == "id_1")
+            & (points_layer.properties["keypoint"] == "centroid")
+        )[0]
+    )
+    np.testing.assert_array_equal(points_layer.data[idx], [3, 50, 60])
+    assert np.isnan(points_layer.properties["confidence"][idx])
+    assert points_layer.properties["edited"][idx]
+    assert points_layer.symbol[idx].value == "ring"
+    # Only the added point is flagged as edited
+    assert points_layer.properties["edited"].sum() == 1
+    assert get_missing_combinations(points_layer, 3) == [("id_1", "left")]
+
+
+def test_added_point_uses_chosen_target(layers_with_missing_points):
+    """Test the pair chosen with ``set_add_target`` is the one added."""
+    points_layer, tracks_layer = layers_with_missing_points
+    set_add_target(points_layer, "id_1", "left")
+
+    simulate_point_add(points_layer, frame=3, y=10.0, x=20.0)
+
+    assert_layers_aligned(points_layer, tracks_layer)
+    assert get_missing_combinations(points_layer, 3) == [("id_1", "centroid")]
+
+
+@pytest.mark.parametrize(
+    "frame, target",
+    [
+        pytest.param(2, None, id="no missing point on the frame"),
+        pytest.param(3, ("id_0", "centroid"), id="pair already on frame"),
+    ],
+)
+def test_added_point_is_rejected(layers_with_missing_points, frame, target):
+    """Test a point that duplicates an existing pair is removed."""
+    points_layer, tracks_layer = layers_with_missing_points
+    n_points = len(points_layer.data)
+    if target is not None:
+        set_add_target(points_layer, *target)
+
+    with pytest.warns(UserWarning, match="Point not added"):
+        simulate_point_add(points_layer, frame=frame, y=1.0, x=2.0)
+
+    assert len(points_layer.data) == n_points
+    assert not points_layer.properties["edited"].any()
+    assert_layers_aligned(points_layer, tracks_layer)
+
+
+@pytest.mark.parametrize("n_added", [1, 2])
+def test_save_round_trip_after_adding_points(
+    layers_with_missing_points, n_added
+):
+    """Test a dataset can be rebuilt after filling gaps in napari."""
+    points_layer, _ = layers_with_missing_points
+    added = [("id_1", "centroid", 50.0, 60.0), ("id_1", "left", 7.0, 8.0)]
+    for _, _, y, x in added[:n_added]:
+        simulate_point_add(points_layer, frame=3, y=y, x=x)
+
+    ds = napari_layers_to_ds(
+        points_layer.data,
+        points_layer.properties,
+        points_layer.metadata[POINTS_PROPERTIES_KEY],
+        points_layer.metadata[DATASET_ATTRS_KEY],
+    )
+
+    for individual, keypoint, y, x in added[:n_added]:
+        point = ds.sel(time=3, individual=individual, keypoint=keypoint)
+        np.testing.assert_array_equal(point["position"].values, [x, y])
+        assert np.isnan(point["confidence"].item())
+        assert point["edited"].item()
+    # Points that were not added are still missing
+    assert ds["position"].isnull().sum() == 2 * (2 - n_added)
