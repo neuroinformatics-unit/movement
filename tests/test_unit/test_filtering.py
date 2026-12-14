@@ -1,3 +1,4 @@
+import warnings
 from contextlib import nullcontext as does_not_raise
 
 import numpy as np
@@ -323,3 +324,214 @@ def test_filter_by_confidence_on_proofread_data(
         0 if keep_points_with_nan_confidence else ds.position.size
     )
     assert helpers.count_nans(position_filtered) == expected_n_nans
+
+
+def _make_time_series(values, time=None):
+    """Return a single-track DataArray with the given values over time.
+
+    If ``time`` is None, the ``time`` dimension has no coordinate.
+    """
+    values = np.asarray(values, dtype=float)
+    return xr.DataArray(
+        values.reshape(-1, 1, 1, 1),
+        dims=("time", "space", "keypoint", "individual"),
+        coords=None if time is None else {"time": time},
+    )
+
+
+def _interpolate_and_record_uneven_time_warnings(data, **kwargs):
+    """Call ``interpolate_over_time`` and return the result along with
+    any uneven time spacing warnings emitted.
+    """
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        result = interpolate_over_time(data, **kwargs)
+    uneven_warnings = [
+        w for w in record if "unevenly spaced" in str(w.message)
+    ]
+    return result, uneven_warnings
+
+
+DT_START = np.datetime64("2026-01-01T00:00:00", "ns")
+
+
+@pytest.mark.parametrize(
+    "time, expect_warning",
+    [
+        pytest.param([0.0, 1.0, 10.0], True, id="uneven float"),
+        pytest.param([0, 1, 10], True, id="uneven int"),
+        pytest.param([0.0, 1e-12, 1e-11], True, id="uneven tiny steps"),
+        pytest.param(
+            DT_START + np.array([0, 1, 10], dtype="timedelta64[s]"),
+            True,
+            id="uneven datetime",
+        ),
+        pytest.param(
+            np.array(["1700", "2000", "2400"], dtype="datetime64[s]"),
+            True,
+            id="uneven datetime spanning centuries",
+        ),
+        pytest.param(
+            np.array([0, 1, 10], dtype="timedelta64[ms]"),
+            True,
+            id="uneven timedelta",
+        ),
+        pytest.param([0.0, 1.0, 2.0], False, id="even float"),
+        pytest.param([0, 1, 2], False, id="even int"),
+        pytest.param(
+            np.array([4, 2, 0], dtype=np.uint64),
+            False,
+            id="even decreasing uint",
+        ),
+        pytest.param(
+            DT_START + np.array([0, 1, 2], dtype="timedelta64[s]"),
+            False,
+            id="even datetime",
+        ),
+        pytest.param(
+            np.array(
+                ["2026-01-01T00:00:00", "NaT", "2026-01-01T00:00:10"],
+                dtype="datetime64[ns]",
+            ),
+            False,
+            id="NaT in time",
+        ),
+        pytest.param([0.0, np.nan, 10.0], False, id="NaN in time"),
+        pytest.param(None, False, id="no time coordinate"),
+    ],
+)
+def test_interpolate_over_time_uneven_time_warning(time, expect_warning):
+    """Test that interpolation remains based on sample indices (#1227),
+    and that a warning pointing to the caller is emitted only if the
+    time coordinate is unevenly spaced.
+
+    With values [0, NaN, 100], index-based interpolation yields 50,
+    regardless of the time coordinate values. Time coordinates whose
+    spacing cannot be assessed (NaN/NaT values) do not trigger a warning.
+    """
+    data = _make_time_series([0.0, np.nan, 100.0], time)
+    result, uneven_warnings = _interpolate_and_record_uneven_time_warnings(
+        data
+    )
+    assert result.isel(time=1).item() == 50.0
+    assert len(uneven_warnings) == int(expect_warning)
+    if expect_warning:
+        assert uneven_warnings[0].category is UserWarning
+        # stacklevel should point to the caller, not to movement internals
+        assert uneven_warnings[0].filename == __file__
+
+
+def test_interpolate_over_time_no_warning_for_cftime():
+    """Test that a cftime ``time`` coordinate, whose spacing is not
+    assessed, is interpolated as before without a warning.
+    """
+    pytest.importorskip("cftime")
+    time = xr.date_range(
+        "2000-01-01", periods=3, freq="D", calendar="noleap", use_cftime=True
+    )
+    data = _make_time_series([0.0, np.nan, 100.0], time)
+    result, uneven_warnings = _interpolate_and_record_uneven_time_warnings(
+        data
+    )
+    assert result.isel(time=1).item() == 50.0
+    assert not uneven_warnings
+
+
+@pytest.mark.parametrize(
+    "time",
+    [
+        pytest.param(np.arange(10) * 0.1, id="float steps of 0.1"),
+        pytest.param(np.arange(10) / 30, id="float steps of 1/30"),
+        pytest.param(np.arange(10) * 1e-12, id="tiny float steps"),
+        pytest.param(
+            1_700_000_000_000_000_000 + np.arange(10) * 33_333_333,
+            id="large int epoch timestamps in ns",
+        ),
+        pytest.param(
+            np.arange(10) * (1 + np.array([0, 1, -1, 0, 1] * 2) * 1e-5),
+            id="relative jitter of 1e-5",
+        ),
+    ],
+)
+def test_interpolate_over_time_no_warning_for_small_deviations(time):
+    """Test that floating-point round-off or negligible jitter in an
+    evenly spaced time coordinate does not trigger a warning.
+    """
+    values = np.arange(10, dtype=float)
+    values[3:6] = np.nan
+    data = _make_time_series(values, time)
+    result, uneven_warnings = _interpolate_and_record_uneven_time_warnings(
+        data
+    )
+    np.testing.assert_allclose(result.values.ravel(), np.arange(10))
+    assert not uneven_warnings
+
+
+@pytest.mark.parametrize(
+    "values, time, kwargs",
+    [
+        pytest.param([0.0, 5.0, 100.0], [0.0, 1.0, 10.0], {}, id="no NaNs"),
+        pytest.param(
+            [np.nan, 1.0, 2.0, np.nan],
+            [0.0, 1.0, 10.0, 11.0],
+            {},
+            id="NaNs only at edges",
+        ),
+        pytest.param(
+            [0.0, np.nan, np.nan, 3.0],
+            [0.0, 1.0, 2.0, 10.0],
+            {"max_gap": 1},
+            id="gap longer than max_gap",
+        ),
+        pytest.param(
+            [np.nan, np.nan, np.nan], [0.0, 1.0, 10.0], {}, id="all NaNs"
+        ),
+        pytest.param([np.nan], [0.0], {}, id="single time point"),
+        pytest.param([np.nan, 1.0], [0.0, 5.0], {}, id="two time points"),
+    ],
+)
+def test_interpolate_over_time_no_warning_if_nothing_filled(
+    values, time, kwargs
+):
+    """Test that no warning is emitted for unevenly spaced (or too short)
+    time coordinates when no values are filled, and that the data is
+    returned unchanged.
+    """
+    data = _make_time_series(values, time)
+    result, uneven_warnings = _interpolate_and_record_uneven_time_warnings(
+        data, **kwargs
+    )
+    xr.testing.assert_identical(result.drop_attrs(), data)
+    assert not uneven_warnings
+
+
+@pytest.mark.parametrize(
+    "time, is_uneven",
+    [
+        pytest.param([0.0, 1.0, 2.0, 3.0], False, id="even time"),
+        pytest.param([0.0, 1.0, 50.0, 100.0], True, id="uneven time"),
+    ],
+)
+@pytest.mark.parametrize(
+    "max_gap, expected",
+    [
+        pytest.param(None, [0.0, 10.0, 20.0, 30.0], id="max_gap=None"),
+        pytest.param(1, [0.0, np.nan, np.nan, 30.0], id="max_gap=1"),
+        pytest.param(2, [0.0, 10.0, 20.0, 30.0], id="max_gap=2"),
+    ],
+)
+def test_interpolate_over_time_max_gap_counts_samples(
+    time, is_uneven, max_gap, expected
+):
+    """Test that ``max_gap`` is the number of consecutive NaNs to fill,
+    irrespective of the time coordinate values, that filled values are
+    interpolated over sample indices, and that a warning is emitted
+    only if the time coordinate is uneven and values were filled.
+    """
+    data = _make_time_series([0.0, np.nan, np.nan, 30.0], time)
+    result, uneven_warnings = _interpolate_and_record_uneven_time_warnings(
+        data, max_gap=max_gap
+    )
+    np.testing.assert_array_equal(result.values.ravel(), expected)
+    values_filled = not np.isnan(expected).any()
+    assert len(uneven_warnings) == int(is_uneven and values_filled)
