@@ -327,7 +327,6 @@ class TestBaseDatasetInputs:
             fps=fps,
         )
         expected_dataset_attrs = {
-            "source_software": None,
             "time_unit": expected_time_unit,
             "ds_type": "stub",
         }

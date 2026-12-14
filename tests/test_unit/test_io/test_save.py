@@ -1,8 +1,9 @@
 from contextlib import nullcontext as does_not_raise
 
+import numpy as np
 import pytest
 
-from movement.io import save
+from movement.io import load_bboxes, load_dataset, load_poses, save
 
 
 class TestSaveDataset:
@@ -122,6 +123,36 @@ class TestSaveDataset:
             save.save_dataset(
                 valid_poses_dataset, file_path, target_software="movement"
             )
+
+    @pytest.mark.parametrize(
+        "make_dataset",
+        [
+            pytest.param(
+                lambda: load_poses.from_numpy(
+                    np.zeros((3, 2, 1, 1)), np.ones((3, 1, 1))
+                ),
+                id="poses",
+            ),
+            pytest.param(
+                lambda: load_bboxes.from_numpy(
+                    np.zeros((3, 2, 1)), np.ones((3, 2, 1)), np.ones((3, 1))
+                ),
+                id="bboxes",
+            ),
+        ],
+    )
+    def test_save_netcdf_without_optional_attrs(self, make_dataset, tmp_path):
+        """Test that a dataset created with ``from_numpy`` without the
+        optional ``source_software`` and ``fps`` can be saved to netCDF
+        and loaded back, with those attributes still absent.
+        """
+        optional_attrs = {"source_software", "fps"}
+        ds = make_dataset()
+        assert optional_attrs.isdisjoint(ds.attrs)
+        file_path = tmp_path / "dataset.nc"
+        save.save_dataset(ds, file_path)
+        loaded = load_dataset(file_path, source_software="movement")
+        assert optional_attrs.isdisjoint(loaded.attrs)
 
     def test_save_netcdf_default_target_software(
         self, valid_poses_dataset, tmp_path
