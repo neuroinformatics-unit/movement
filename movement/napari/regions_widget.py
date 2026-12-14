@@ -267,7 +267,7 @@ class RegionsWidget(QWidget):
         shown, giving the user the option to cancel and rename first.
         """
         layer = self.region_table_model.layer
-        names = list(self.region_table_model.layer.properties.get("name", []))
+        names = list(self.region_table_model.layer.features.get("name", []))
         duplicates = {n for n in names if names.count(n) > 1}
         if duplicates:
             answer = QMessageBox.warning(
@@ -378,15 +378,15 @@ class RegionsWidget(QWidget):
 
         This handles cases where:
 
-        - The "name" property doesn't exist
-        - The "name" property is empty or shorter than the number of shapes
+        - The "name" feature doesn't exist
+        - The "name" feature is empty or shorter than the number of shapes
         - Some names are None or empty strings
         """
         if len(region_layer.data) == 0:
             return
 
         # Get existing names, ensure proper length
-        names = list(region_layer.properties.get("name", []))
+        names = list(region_layer.features.get("name", []))
         n_shapes = len(region_layer.data)
         while len(names) < n_shapes:  # pad with empty strings if needed
             names.append("")
@@ -398,7 +398,7 @@ class RegionsWidget(QWidget):
         if needs_update:
             names = _fill_empty_region_names(names)
 
-        region_layer.properties = {"name": names}
+        region_layer.features = {"name": names}
 
     def _disconnect_table_model_signals(self):
         """Disconnect all signals from the current table model.
@@ -590,7 +590,7 @@ class RegionsTableModel(QAbstractTableModel):
 
     Wraps a napari Shapes layer and provides data to RegionsTableView:
 
-    - Column 0: Region name (from layer.properties["name"])
+    - Column 0: Region name (from layer.features["name"])
     - Column 1: Shape type (e.g., "rectangle", "polygon")
 
     Listens to layer data events and emits Qt signals when shapes are
@@ -667,7 +667,7 @@ class RegionsTableModel(QAbstractTableModel):
     def setData(self, index, value, role=Qt.EditRole):
         """Update region name when user edits the Name column.
 
-        Updates the layer.properties["name"] list and emits dataChanged.
+        Updates the layer.features["name"] column and emits dataChanged.
         Only the Name column (column 0) is editable.
         """
         if not index.isValid() or role != Qt.EditRole:
@@ -680,13 +680,13 @@ class RegionsTableModel(QAbstractTableModel):
 
         # Only allow editing the Name column
         if col == 0:
-            names = list(self.layer.properties.get("name", []))
+            names = list(self.layer.features.get("name", []))
 
             while len(names) <= row:  # pragma: no cover
                 names.append("")
 
             names[row] = str(value)
-            self.layer.properties = {"name": names}
+            self.layer.features = {"name": names}
             self.dataChanged.emit(index, index)
             return True
 
@@ -702,8 +702,8 @@ class RegionsTableModel(QAbstractTableModel):
             return str(section)  # Return the row index as a string
 
     def _get_region_name_for_row(self, row):
-        """Get the region name for a given row index from layer properties."""
-        names = self.layer.properties.get("name", [])
+        """Get the region name for a given row index from layer features."""
+        names = list(self.layer.features.get("name", []))
         return names[row] if row < len(names) else ""
 
     def _on_layer_data_changed(self, event=None):
@@ -773,7 +773,7 @@ class RegionsTableModel(QAbstractTableModel):
             Default is False.
 
         """
-        current_names = list(self.layer.properties.get("name", []))
+        current_names = list(self.layer.features.get("name", []))
 
         # Pad if list is too short (probably overly defensive)
         while len(current_names) < n_shapes:  # pragma: no cover
@@ -794,14 +794,14 @@ class RegionsTableModel(QAbstractTableModel):
                     base = DEFAULT_REGION_NAME
                 current_names[i] = _unique_name(base, current_names[:i])
 
-        # text.string must be set before properties.
+        # text.string must be set before features.
         if n_shapes > 0:
             self.layer.text.string = "{name}"
 
-        self.layer.properties = {"name": current_names}
+        self.layer.features = {"name": current_names}
         self._last_shape_count = n_shapes
 
-        # text.refresh() (inside the properties setter) resets text colours
+        # text.refresh() (inside the features setter) resets text colours
         # to the default encoding, so re-tether them to edge colours.
         if n_shapes > 0:
             self.layer.text.color = self.layer.edge_color
