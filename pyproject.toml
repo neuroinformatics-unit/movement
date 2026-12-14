@@ -59,6 +59,7 @@ entry-points."napari.manifest".movement = "movement.napari:napari.yaml"
 
 [project.optional-dependencies]
 napari = ["napari[all]>=0.6.0"]
+pynapple = ["pynapple>=0.10"]
 
 [dependency-groups]
 dev = [
@@ -83,9 +84,11 @@ dev = [
   "types-shapely",
   "types-jsonschema",
   "movement[napari]",
+  "movement[pynapple]",
 ]
 docs = [
   "movement[napari]",
+  "movement[pynapple]",
   "ablog>=0.11.13",
   "linkify-it-py",
   "myst-parser",
@@ -149,6 +152,7 @@ module = [
   "pytest.*",
   "loguru.*",
   "qt_niu.*",
+  "pynapple.*",
 ]
 ignore_missing_imports = true
 
