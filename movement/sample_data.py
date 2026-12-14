@@ -187,7 +187,8 @@ file_registry = _generate_file_registry(metadata)
 SAMPLE_DATA = pooch.create(
     path=DATA_DIR,
     base_url=f"{DATA_URL}/",
-    retry_if_failed=0,
+    # Retry transient failures (with backoff) before giving up on a URL
+    retry_if_failed=2,
     registry=file_registry,
 )
 
@@ -195,10 +196,12 @@ SAMPLE_DATA = pooch.create(
 def _fetch_with_http_fallback(file_path: str, **kwargs) -> Any:
     """Fetch a file from the registry, falling back to HTTP if HTTPS fails.
 
-    If the download over HTTPS raises a ``RequestException``, the base URL of
+    ``SAMPLE_DATA`` itself retries failed downloads (request errors and hash
+    mismatches) a few times, with a short backoff, before raising. If the
+    download over HTTPS still raises a ``RequestException``, the base URL of
     ``SAMPLE_DATA`` is switched to plain HTTP for the rest of the session and
     the download is retried. Hash mismatches raise a ``ValueError`` and are
-    not retried.
+    not retried over HTTP.
 
     Parameters
     ----------
