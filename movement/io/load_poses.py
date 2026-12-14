@@ -683,7 +683,12 @@ def _ds_from_sleap_analysis_file(file: Path, fps: float | None) -> xr.Dataset:
     """
     with h5py.File(file, "r") as f:
         # Transpose to shape: (n_frames, n_space, n_keypoints, n_tracks)
-        tracks = f["tracks"][:].transpose(3, 1, 2, 0)
+        tracks_dataset = f["tracks"]
+        tracks = tracks_dataset[:].transpose(3, 1, 2, 0)
+        frame_start = int(tracks_dataset.attrs.get("movement_frame_start", 0))
+        frame_array = np.arange(
+            frame_start, frame_start + tracks.shape[0]
+        ).reshape(-1, 1)
         # Create an array of NaNs for the confidence scores
         scores = np.full(tracks.shape[:1] + tracks.shape[2:], np.nan)
         individual_names = [n.decode() for n in f["track_names"][:]] or None
@@ -708,6 +713,7 @@ def _ds_from_sleap_analysis_file(file: Path, fps: float | None) -> xr.Dataset:
             confidence_array=scores.astype(np.float32),
             individual_names=individual_names,
             keypoint_names=[n.decode() for n in f["node_names"][:]],
+            frame_array=frame_array,
             fps=fps,
             source_software="SLEAP",
         )

@@ -291,7 +291,11 @@ def to_lp_file(
 
 
 @register_writer("SLEAP", ds_type="poses", suffixes={".h5"})
-def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
+def to_sleap_analysis_file(
+    ds: xr.Dataset,
+    file: str | Path,
+    pad_start_frames: bool = True,
+) -> None:
     """Save a ``movement`` dataset to a SLEAP analysis file.
 
     Parameters
@@ -301,6 +305,10 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
         and associated metadata.
     file
         Path to the file to save the poses to. File extension must be .h5.
+    pad_start_frames
+        Whether to pad the output with missing frames from frame 0 to the
+        first frame in ``ds``. Defaults to True. Padding is only applied to
+        the start of the output because the full video length is unknown.
 
     Notes
     -----
@@ -322,6 +330,10 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
     "labels_path" will contain the path to the input file only if the source
     file of the dataset is a SLEAP .slp file. Otherwise, it will be an empty
     string.
+    If ``pad_start_frames`` is False and the dataset starts after frame 0, the
+    starting frame is stored as an attribute on the ``tracks`` dataset so that
+    :func:`movement.io.load_poses.from_sleap_file` can restore the time
+    coordinates on round-trip.
     The other attributes and data variables that are not present in the input
     dataset will contain default (empty) values.
 
@@ -349,26 +361,33 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
     individual_names = ds.individual.values.tolist()
     n_individuals = len(individual_names)
     keypoint_names = ds.keypoint.values.tolist()
-    # Compute frame indices
-    if ds.time_unit == "seconds":
-        frame_idxs = np.rint(ds.time.values * ds.fps).astype(int)
+    # Compute frame indices from fps, if set
+    fps = getattr(ds, "fps", None)
+    if fps is not None:
+        frame_idxs = np.rint(ds.time.values * fps).astype(int)
     else:
         frame_idxs = ds.time.values.astype(int)
-    n_frames = frame_idxs[-1] - frame_idxs[0] + 1
-    pos_x = ds.position.sel(space="x").values
-    # Mask denoting which individuals are present in each frame
-    track_occupancy = (~np.all(np.isnan(pos_x), axis=1)).astype(int)
-    tracks = ds.position.data.transpose(3, 1, 2, 0)
-    point_scores = np.full(
-        (n_individuals, len(keypoint_names), n_frames), np.nan
+
+    first_frame = 0 if pad_start_frames else frame_idxs.min()
+    ds_full = ds.assign_coords(time=frame_idxs).reindex(
+        time=np.arange(first_frame, frame_idxs.max() + 1)
     )
-    instance_scores = np.full((n_individuals, n_frames), np.nan)
-    tracking_scores = np.full((n_individuals, n_frames), np.nan)
+    n_frames = ds_full.sizes["time"]
+    # Mask denoting which individuals are present in each frame
+    track_occupancy = (
+        ds_full.position.notnull().any(["space", "keypoint"])
+    ).values.astype(int)
+    tracks = ds_full.position.data.transpose(3, 1, 2, 0)
     # Confidence is stored either per keypoint or per individual
-    if "keypoint" in ds.confidence.dims:
-        point_scores = ds.confidence.data.T
+    if "keypoint" in ds_full.confidence.dims:
+        point_scores = ds_full.confidence.data.T
+        instance_scores = np.full((n_individuals, n_frames), np.nan)
     else:
-        instance_scores = ds.confidence.data.T
+        point_scores = np.full(
+            (n_individuals, len(keypoint_names), n_frames), np.nan
+        )
+        instance_scores = ds_full.confidence.data.T
+    tracking_scores = np.full((n_individuals, n_frames), np.nan)
     source_file = ds.attrs.get("source_file")
     labels_path = (
         source_file
@@ -393,12 +412,18 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
     with h5py.File(file, "w") as f:
         for key, val in data_dict.items():
             if isinstance(val, np.ndarray):
-                f.create_dataset(
+                dataset = f.create_dataset(
                     key,
                     data=val,
                     compression="gzip",
                     compression_opts=9,
                 )
+                if (
+                    key == "tracks"
+                    and not pad_start_frames
+                    and first_frame != 0
+                ):
+                    dataset.attrs["movement_frame_start"] = first_frame
             else:
                 f.create_dataset(key, data=val)
     logger.info(f"Saved poses dataset to {file}.")
