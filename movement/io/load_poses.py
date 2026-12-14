@@ -26,6 +26,10 @@ from movement.validators.files import (
     ValidSleapLabels,
 )
 
+_SLEAP_TRACKING_GUIDE_URL = (
+    "https://docs.sleap.ai/latest/guides/tracking-and-proofreading/"
+)
+
 
 def from_numpy(
     position_array: np.ndarray,
@@ -795,11 +799,23 @@ def _sleap_labels_to_numpy(labels: Labels) -> np.ndarray:
     n_nodes = len(skeleton.nodes)
     n_frames = int(last_frame - first_frame + 1)
     tracks = np.full((n_frames, 3, n_nodes, n_tracks), np.nan, dtype="float32")
+    n_dropped_untracked = 0
+    max_untracked_per_frame = 0
 
     for lf in lfs:
         i = int(lf.frame_idx - first_frame)
         user_instances = lf.user_instances
         predicted_instances = lf.predicted_instances
+        n_untracked = sum(
+            inst.track is None
+            for inst in (*user_instances, *predicted_instances)
+        )
+        dropped_in_frame = (
+            n_untracked if labels.tracks else max(0, n_untracked - 1)
+        )
+        if dropped_in_frame > 0:
+            n_dropped_untracked += dropped_in_frame
+            max_untracked_per_frame = max(max_untracked_per_frame, n_untracked)
         for j, ind in enumerate(individuals):
             user_track_instances = [
                 inst for inst in user_instances if inst.track == ind
@@ -816,7 +832,31 @@ def _sleap_labels_to_numpy(labels: Labels) -> np.ndarray:
             elif predicted_track_instances:
                 inst = predicted_track_instances[-1]
                 tracks[i, ..., j] = inst.numpy(scores=True).T
+    _warn_dropped_untracked_instances(
+        n_dropped_untracked,
+        max_untracked_per_frame,
+        has_tracks=bool(labels.tracks),
+    )
     return tracks
+
+
+def _warn_dropped_untracked_instances(
+    n_dropped: int, max_in_frame: int, has_tracks: bool
+) -> None:
+    """Log a warning when untracked SLEAP instances are dropped."""
+    if n_dropped <= 0:
+        return
+    kept_note = (
+        "only tracked instances were kept"
+        if has_tracks
+        else "only the last instance per frame was kept"
+    )
+    logger.warning(
+        f"Dropped {n_dropped} untracked instance(s) "
+        f"(up to {max_in_frame} per frame); {kept_note}. "
+        "Please track and proofread instances in SLEAP before loading: "
+        f"{_SLEAP_TRACKING_GUIDE_URL}"
+    )
 
 
 def _df_from_dlc_csv(valid_file: ValidDeepLabCutCSV) -> pd.DataFrame:
