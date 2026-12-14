@@ -57,7 +57,7 @@ import pooch
 from matplotlib.patches import Patch
 
 from movement import sample_data
-from movement.filtering import filter_by_confidence
+from movement.clean import filter_by_confidence
 
 # %%
 # Load sample dataset and media

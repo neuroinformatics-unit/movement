@@ -33,7 +33,7 @@ from mpl_toolkits.mplot3d.art3d import Line3DCollection
 
 from movement import sample_data
 from movement.io import load_poses
-from movement.kinematics import compute_speed
+from movement.quantify import compute_speed
 
 # %%
 # Load sample dataset
@@ -293,7 +293,7 @@ cb = fig.colorbar(
 # %%
 # We can also visualise how the writing speed changes along the trajectory,
 # using the above plotting function and the
-# :func:`movement.kinematics.compute_speed` function.
+# :func:`movement.quantify.compute_speed` function.
 
 fig = plt.figure()
 ax = fig.add_subplot(projection="3d")

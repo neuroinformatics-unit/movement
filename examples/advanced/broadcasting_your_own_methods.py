@@ -48,7 +48,7 @@ import numpy as np
 import xarray as xr
 
 from movement import sample_data
-from movement.plots import plot_centroid_trajectory
+from movement.plot import plot_centroid_trajectory
 from movement.utils.broadcasting import make_broadcastable
 
 # %%

@@ -25,10 +25,10 @@ These improvements were introduced in [#657](https://github.com/neuroinformatics
 
 ## What's new?
 
-{mod}`kinematics <movement.kinematics>` has two new sister functions:
+{mod}`kinematics <movement.quantify>` has two new sister functions:
 
-- {func}`compute_forward_displacement <movement.kinematics.compute_forward_displacement>`, computing the vector defined at time `t` that goes from the position in the current frame to the position in the next frame, at `t+1`.
-- {func}`compute_backward_displacement <movement.kinematics.compute_backward_displacement>`, computing the vector defined at time `t` that goes from the position in the current frame to the position in the previous frame, at `t-1`.
+- {func}`compute_forward_displacement <movement.quantify.compute_forward_displacement>`, computing the vector defined at time `t` that goes from the position in the current frame to the position in the next frame, at `t+1`.
+- {func}`compute_backward_displacement <movement.quantify.compute_backward_displacement>`, computing the vector defined at time `t` that goes from the position in the current frame to the position in the previous frame, at `t-1`.
 
 These functions replace the previous, more ambiguous `compute_displacement`, which has now been deprecated.
 The new API makes the directionality of displacement **explicit**, giving users greater **flexibility**. Depending on the context, one can now choose between forward- or backward-oriented vectors instead of relying on a single implicit definition.
@@ -36,7 +36,7 @@ The new API makes the directionality of displacement **explicit**, giving users 
 If you need a drop-in replacement for the old behaviour, you can use:
 
   ```python
-  import movement.kinematics as kin
+  import movement.quantify as kin
 
   # Instead of:
   displacement = kin.compute_displacement(ds.position)

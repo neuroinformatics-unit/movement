@@ -22,10 +22,10 @@ import sleap_io as sio
 import xarray as xr
 from matplotlib import pyplot as plt
 
-import movement.kinematics as kin
+import movement.quantify as kin
 from movement import sample_data
-from movement.filtering import rolling_filter
-from movement.plots import plot_centroid_trajectory
+from movement.clean import rolling_filter
+from movement.plot import plot_centroid_trajectory
 
 # %%
 # Load the data
@@ -84,7 +84,7 @@ plt.show()
 # Pupil trajectory
 # ----------------
 # A quick plot of the trajectory of the centre of the pupil using
-# :func:`movement.plots.plot_centroid_trajectory`.
+# :func:`movement.plot.plot_centroid_trajectory`.
 time_window = slice(1, 24)  # seconds
 position_black = ds_black.position.sel(time=time_window)  # data array to plot
 fig, ax = plot_centroid_trajectory(
@@ -188,7 +188,7 @@ plt.show()
 # shift gaze to a new fixation point. These fast eye movements are seen in the
 # previous plot but become even more obvious when the velocity of the pupil
 # centroid is plotted. To do this, we use
-# :func:`movement.kinematics.compute_velocity`
+# :func:`movement.quantify.compute_velocity`
 # to calculate the velocity of the eye movements.
 pupil_velocity = kin.compute_velocity(positions_norm.sel(keypoint="pupil-C"))
 pupil_velocity.name = "pupil velocity"
@@ -204,7 +204,7 @@ plt.show()
 # Pupil diameter
 # --------------
 # Here we define the pupil diameter as the distance between the two pupil
-# keypoints. We use :func:`movement.kinematics.compute_pairwise_distances`
+# keypoints. We use :func:`movement.quantify.compute_pairwise_distances`
 # to calculate the Euclidean distance between ``pupil-L`` and ``pupil-R``.
 pupil_diameter: xr.DataArray = kin.compute_pairwise_distances(
     positions_norm, dim="keypoint", pairs={"pupil-L": "pupil-R"}
@@ -256,7 +256,7 @@ plt.show()
 # ---------------------
 # A rolling mean (moving average) filter is used here to smooth the data by
 # averaging a specified number of data points (``window_len``).
-# We achieve this by calling :func:`movement.filtering.rolling_filter`
+# We achieve this by calling :func:`movement.clean.rolling_filter`
 # with the ``statistic="mean"`` option.
 
 window_len = 80

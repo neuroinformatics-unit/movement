@@ -15,12 +15,12 @@ import xarray as xr
 from matplotlib import pyplot as plt
 
 from movement import sample_data
-from movement.filtering import (
+from movement.clean import (
     filter_by_confidence,
     interpolate_over_time,
     rolling_filter,
 )
-from movement.kinematics import (
+from movement.quantify import (
     compute_angular_acceleration,
     compute_angular_velocity,
     compute_forward_vector,
@@ -104,7 +104,7 @@ head_vector
 # Compute angular velocity
 # ------------------------
 # We compute the angular head velocity (AHV) by passing the ``head_vector``
-# array to :func:`~movement.kinematics.compute_angular_velocity()`.
+# array to :func:`~movement.quantify.compute_angular_velocity()`.
 
 ahv = compute_angular_velocity(head_vector)
 ahv
@@ -169,7 +169,7 @@ plt.show()
 # average to 0° (pointing the opposite way) instead of 180°.
 #
 # **B. Windowed estimate.** Passing ``window`` (an odd number of
-# frames) to :func:`~movement.kinematics.compute_angular_velocity()` fits a
+# frames) to :func:`~movement.quantify.compute_angular_velocity()` fits a
 # straight line to the head angle within a centred window of that length
 # and returns its slope. This **least-squares estimate** requires
 # data to be uniformly sampled in time.
@@ -179,7 +179,7 @@ plt.show()
 #
 # .. note::
 #   Both approaches widen existing gaps in the data. By default,
-#   :func:`~movement.filtering.rolling_filter` returns NaN wherever its
+#   :func:`~movement.clean.rolling_filter` returns NaN wherever its
 #   window contains a NaN, and so does the least-squares estimate.
 #   Each gap therefore grows by ``window // 2`` frames on each side, per
 #   step. Pass ``min_periods`` to ``rolling_filter`` to relax this.
@@ -314,8 +314,8 @@ plt.show()
 # %%
 # Compute angular acceleration
 # ----------------------------
-# :func:`~movement.kinematics.compute_angular_acceleration()` takes the same
-# arguments as :func:`~movement.kinematics.compute_angular_velocity()`.
+# :func:`~movement.quantify.compute_angular_acceleration()` takes the same
+# arguments as :func:`~movement.quantify.compute_angular_velocity()`.
 # If ``window`` is supplied, it fits a quadratic to the head angle over the
 # window and returns its second derivative. For this, ``window`` must be
 # odd and greater than 2.

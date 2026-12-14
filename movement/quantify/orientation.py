@@ -8,8 +8,8 @@ import xarray as xr
 from numpy.typing import ArrayLike
 from scipy.signal import savgol_coeffs
 
-from movement.kinematics.kinematics import compute_time_derivative
-from movement.kinematics.path import _validate_time_points
+from movement.quantify.kinematics import compute_time_derivative
+from movement.quantify.path import _validate_time_points
 from movement.utils.logging import logger
 from movement.utils.vector import (
     compute_signed_angle_2d,
@@ -154,7 +154,7 @@ def compute_head_direction_vector(
     """Compute the 2D head direction vector given two keypoints on the head.
 
     This function is an alias for :func:`compute_forward_vector()\
-    <movement.kinematics.compute_forward_vector>`. For more
+    <movement.quantify.compute_forward_vector>`. For more
     detailed information on how the head direction vector is computed,
     please refer to the documentation for that function.
 
@@ -203,7 +203,7 @@ def compute_forward_vector_angle(
     Forward vector angle is the :func:`signed angle\
     <movement.utils.vector.compute_signed_angle_2d>`
     between the reference vector and the animal's :func:`forward vector\
-    <movement.kinematics.compute_forward_vector>`.
+    <movement.quantify.compute_forward_vector>`.
     The returned angles are in radians, spanning the range :math:`(-\pi, \pi]`,
     unless ``in_degrees`` is set to ``True``.
 
@@ -249,7 +249,7 @@ def compute_forward_vector_angle(
         The underlying function used to compute the signed angle between two
         2D vectors. See this function for a definition of the signed
         angle between two vectors.
-    movement.kinematics.compute_forward_vector :
+    movement.quantify.compute_forward_vector :
         The function used to compute the forward vector.
 
     """
@@ -329,7 +329,7 @@ def compute_angular_time_derivative(
     :func:`numpy.gradient`, it stays centred on each observation even
     when time steps are irregular. Higher orders differentiate that
     result further with
-    :func:`~movement.kinematics.compute_time_derivative`. With ``window``,
+    :func:`~movement.quantify.compute_time_derivative`. With ``window``,
     the angles are measured from the window's centre orientation (see
     *Windowed estimate*). This assumes rotations of less than :math:`\pi`
     between consecutive observations (or across half a ``window``).
@@ -460,7 +460,7 @@ def compute_angular_velocity(
 
     Examples
     --------
-    >>> from movement.kinematics import (
+    >>> from movement.quantify import (
     ...     compute_angular_velocity,
     ...     compute_forward_vector,
     ... )
@@ -536,7 +536,7 @@ def compute_angular_acceleration(
 
     Examples
     --------
-    >>> from movement.kinematics import (
+    >>> from movement.quantify import (
     ...     compute_angular_acceleration,
     ...     compute_forward_vector,
     ... )

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from movement.kinematics import compute_forward_vector
+from movement.quantify import compute_forward_vector
 from movement.roi import LineOfInterest
 from movement.roi.base import BaseRegionOfInterest
 

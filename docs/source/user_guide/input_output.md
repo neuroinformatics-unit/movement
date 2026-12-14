@@ -631,8 +631,8 @@ and {func}`~movement.io.save.save_dataset`
 
 ```python
 from movement.io import load_dataset, save_dataset
-from movement.filtering import rolling_filter
-from movement.kinematics import compute_speed
+from movement.clean import rolling_filter
+from movement.quantify import compute_speed
 
 ds = load_dataset("path/to/my_data.h5", source_software="DeepLabCut", fps=30)
 

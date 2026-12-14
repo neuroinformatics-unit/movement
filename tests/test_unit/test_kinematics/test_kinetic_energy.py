@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from movement.kinematics.kinetic_energy import compute_kinetic_energy
+from movement.quantify.kinetic_energy import compute_kinetic_energy
 
 
 @pytest.mark.parametrize("decompose", [True, False])
