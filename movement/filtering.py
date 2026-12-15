@@ -1,13 +1,195 @@
 """Filter and interpolate tracks in ``movement`` datasets."""
 
+from numbers import Real
 from typing import Any, Literal
 
+import numpy as np
 import xarray as xr
 from scipy import signal
 from xarray.core.types import InterpOptions
 
 from movement.utils.logging import log_to_attrs, logger
 from movement.utils.reports import report_nan_values
+
+
+def _validate_filter_array(
+    data: xr.DataArray, filter_array: xr.DataArray
+) -> None:
+    """Check that ``filter_array`` can be used to filter ``data``.
+
+    ``filter_array`` must be an :class:`xarray.DataArray` whose dimensions
+    are a subset of those of ``data``, with identical coordinates along
+    the shared dimensions. This prevents :meth:`xarray.DataArray.where`
+    from silently broadcasting ``data`` over new dimensions, or aligning
+    the two arrays by label and dropping non-matching data points.
+    """
+    if not isinstance(filter_array, xr.DataArray):
+        raise logger.error(
+            TypeError(
+                "Expected filter_array to be an xarray.DataArray, "
+                f"but got {type(filter_array).__name__}."
+            )
+        )
+    extra_dims = set(filter_array.dims) - set(data.dims)
+    if extra_dims:
+        raise logger.error(
+            ValueError(
+                f"filter_array has dimensions {sorted(map(str, extra_dims))} "
+                f"that are not present in data {data.dims}."
+            )
+        )
+    try:
+        xr.align(data, filter_array, join="exact", copy=False)
+    except ValueError as e:
+        raise logger.error(
+            ValueError(
+                "The sizes or coordinates of filter_array do not match "
+                f"those of data along their shared dimensions: {e}"
+            )
+        ) from e
+
+
+@log_to_attrs
+def filter_by(
+    data: xr.DataArray,
+    filter_array: xr.DataArray,
+    threshold: float | None = None,
+    keep_nan: bool = True,
+    print_report: bool = False,
+) -> xr.DataArray:
+    """Drop data points based on the values of another data array.
+
+    Each point in ``data`` is kept or converted to NaN depending on the
+    corresponding value in ``filter_array``:
+
+    - If ``filter_array`` is boolean, it is used directly as a mask:
+      points where it is ``True`` are kept, and points where it is
+      ``False`` are converted to NaN. ``threshold`` must not be given.
+    - If ``filter_array`` is numeric (integer or floating point),
+      ``threshold`` is required: points where ``filter_array`` is greater
+      than or equal to ``threshold`` are kept, and points where it is below
+      ``threshold`` are converted to NaN. Points where ``filter_array`` is
+      NaN are kept by default, but this can be changed via ``keep_nan``.
+
+    Parameters
+    ----------
+    data
+        The input data to be filtered.
+    filter_array
+        The data array to filter by, of boolean or numeric dtype.
+        Its dimensions must be a subset of those of ``data``,
+        and the coordinates of shared dimensions must be identical.
+        Dimensions of ``data`` that are missing from ``filter_array``
+        (e.g. ``space``) are broadcast over, so the same decision applies
+        to every element along them.
+    threshold
+        The value below which data points are filtered out.
+        Required if ``filter_array`` is numeric, and not allowed if it is
+        boolean. Default is ``None``.
+    keep_nan
+        Whether to keep data points whose corresponding value in
+        ``filter_array`` is NaN. Only relevant for numeric
+        ``filter_array``. Default is ``True``.
+    print_report
+        Whether to print a report on the number of NaNs in the dataset
+        before and after filtering. Default is ``False``.
+
+    Returns
+    -------
+    xarray.DataArray
+        The data with the same dimensions and coordinates as the input,
+        where the points that did not pass the filter have been converted
+        to NaN. Points that were already NaN in ``data`` remain NaN.
+
+    Raises
+    ------
+    TypeError
+        If ``filter_array`` is not an :class:`xarray.DataArray`
+        of boolean or numeric dtype, or if ``threshold`` is not
+        a real number.
+    ValueError
+        If ``filter_array`` has dimensions not present in ``data``,
+        if the coordinates of shared dimensions do not match,
+        if ``threshold`` is NaN, or if ``threshold`` is provided
+        for a boolean ``filter_array`` or missing for a numeric one.
+
+    See Also
+    --------
+    movement.filtering.filter_by_confidence :
+        Convenience function for filtering by confidence scores.
+
+    Notes
+    -----
+    ``filter_array`` is not aligned to ``data`` by label: unlike
+    :meth:`xarray.DataArray.where`, mismatched coordinates raise an error
+    instead of silently dropping data points.
+
+    Examples
+    --------
+    Keep only the points that were manually edited (e.g. in the
+    ``movement`` napari plugin), given a boolean ``edited`` array:
+
+    >>> from movement.filtering import filter_by
+    >>> position_edited = filter_by(ds.position, ds.edited)
+
+    Drop the edited points instead, by inverting the mask:
+
+    >>> position_unedited = filter_by(ds.position, ~ds.edited)
+
+    Drop points with a confidence below 0.8, also dropping points with
+    a NaN confidence value:
+
+    >>> position_filtered = filter_by(
+    ...     ds.position, ds.confidence, threshold=0.8, keep_nan=False
+    ... )
+
+    """
+    _validate_filter_array(data, filter_array)
+
+    dtype = filter_array.dtype
+    if np.issubdtype(dtype, np.bool_):
+        if threshold is not None:
+            raise logger.error(
+                ValueError(
+                    "threshold must not be provided when filter_array is "
+                    "boolean. Points where filter_array is True are kept."
+                )
+            )
+        keep = filter_array
+    elif np.issubdtype(dtype, np.integer) or np.issubdtype(dtype, np.floating):
+        if threshold is None:
+            raise logger.error(
+                ValueError(
+                    "threshold must be provided when filter_array is numeric."
+                )
+            )
+        if not isinstance(threshold, Real) or isinstance(
+            threshold, bool | np.bool_
+        ):
+            raise logger.error(
+                TypeError(
+                    "Expected threshold to be a real number, "
+                    f"but got {type(threshold).__name__}."
+                )
+            )
+        if np.isnan(threshold):
+            raise logger.error(ValueError("threshold must not be NaN."))
+        keep = filter_array >= threshold
+        if keep_nan:
+            keep = keep | filter_array.isnull()
+    else:
+        raise logger.error(
+            TypeError(
+                "Expected filter_array to have a boolean or numeric dtype, "
+                f"but got {dtype}."
+            )
+        )
+
+    data_filtered = data.where(keep)
+    if print_report:
+        print(report_nan_values(data, "input"))
+        print(report_nan_values(data_filtered, "output"))
+    return data_filtered
 
 
 @log_to_attrs
@@ -24,6 +206,12 @@ def filter_by_confidence(
     converted to NaN. Data points with a missing (NaN) confidence value are
     kept by default, but this can be changed via
     ``keep_points_with_nan_confidence``.
+
+    This is a convenience function for the common case of filtering by
+    confidence scores. It is equivalent to calling
+    :func:`movement.filtering.filter_by` with ``filter_array=confidence``
+    and ``keep_nan=keep_points_with_nan_confidence``, and is subject to the
+    same checks on the dimensions and coordinates of ``confidence``.
 
     Parameters
     ----------
@@ -47,6 +235,11 @@ def filter_by_confidence(
         The data where points with a confidence value below the
         user-defined threshold have been converted to NaNs.
 
+    See Also
+    --------
+    movement.filtering.filter_by :
+        Filter data by any boolean or numeric data array.
+
     Notes
     -----
     For the poses dataset case, note that the point-wise confidence values
@@ -66,14 +259,15 @@ def filter_by_confidence(
     instead.
 
     """
-    keep = confidence >= threshold
-    if keep_points_with_nan_confidence:
-        keep = keep | confidence.isnull()
-    data_filtered = data.where(keep)
-    if print_report:
-        print(report_nan_values(data, "input"))
-        print(report_nan_values(data_filtered, "output"))
-    return data_filtered
+    # Call the undecorated filter_by, so that the operation is logged
+    # once, as filter_by_confidence, rather than twice.
+    return filter_by.__wrapped__(
+        data,
+        confidence,
+        threshold=threshold,
+        keep_nan=keep_points_with_nan_confidence,
+        print_report=print_report,
+    )
 
 
 @log_to_attrs
