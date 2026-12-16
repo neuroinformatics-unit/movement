@@ -207,3 +207,18 @@ def test_compute_pairwise_distances_with_invalid_input(
         compute_pairwise_distances(
             request.getfixturevalue(ds).position, dim, pairs
         )
+
+
+@pytest.mark.parametrize("dim", ["individual", "keypoint"])
+def test_compute_pairwise_distances_preserves_single_frame_time(
+    valid_poses_dataset, dim
+):
+    """Test that single-frame distances preserve the time dimension."""
+    position = valid_poses_dataset.position
+    pairs = {position[dim].values[0]: position[dim].values[1]}
+
+    expected = compute_pairwise_distances(position, dim, pairs).isel(time=[0])
+
+    actual = compute_pairwise_distances(position.isel(time=[0]), dim, pairs)
+
+    xr.testing.assert_identical(actual, expected)

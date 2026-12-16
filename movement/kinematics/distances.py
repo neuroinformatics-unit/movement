@@ -102,8 +102,11 @@ def _cdist(
         }
     )
     result.name = "distance"
-    # Drop any squeezed coordinates
-    return result.squeeze(drop=True)
+    # Squeeze singleton comparison dimensions while preserving time.
+    singleton_dims = [
+        dim_name for dim_name in (elem1, elem2) if result.sizes[dim_name] == 1
+    ]
+    return result.squeeze(dim=singleton_dims, drop=True)
 
 
 def compute_pairwise_distances(
