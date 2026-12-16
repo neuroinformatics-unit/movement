@@ -207,3 +207,30 @@ def test_compute_pairwise_distances_with_invalid_input(
         compute_pairwise_distances(
             request.getfixturevalue(ds).position, dim, pairs
         )
+
+
+def test_compute_pairwise_distances_preserves_time_for_single_frame():
+    """A single time point must keep the time dimension and coordinate."""
+    position = xr.DataArray(
+        [
+            [[0.0, 0.0], [3.0, 4.0]],
+            [[0.0, 0.0], [6.0, 8.0]],
+        ],
+        dims=["time", "individual", "space"],
+        coords={
+            "time": [10, 20],
+            "individual": ["animal1", "animal2"],
+            "space": ["x", "y"],
+        },
+    )
+
+    expected = compute_pairwise_distances(position, "individual", "all").isel(
+        time=[0]
+    )
+    actual = compute_pairwise_distances(
+        position.isel(time=[0]), "individual", "all"
+    )
+
+    xr.testing.assert_identical(expected, actual)
+    assert actual.dims == ("time",)
+    assert actual.coords["time"].values.tolist() == [10]

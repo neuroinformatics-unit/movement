@@ -102,8 +102,17 @@ def _cdist(
         }
     )
     result.name = "distance"
-    # Drop any squeezed coordinates
-    return result.squeeze(drop=True)
+    # Drop the label dimensions that were only added to carry scalar inputs.
+    # Squeezing every length-one dimension would also drop ``time`` when the
+    # input holds a single time point, along with its coordinate.
+    label_dims = [
+        label_dim
+        for label_dim in dict.fromkeys((elem1, elem2))
+        if label_dim in result.dims and result.sizes[label_dim] == 1
+    ]
+    if label_dims:
+        result = result.squeeze(dim=label_dims, drop=True)
+    return result
 
 
 def compute_pairwise_distances(
