@@ -224,9 +224,9 @@ def test_compute_pairwise_distances_preserves_time_for_single_frame():
         },
     )
 
-    expected = compute_pairwise_distances(
-        position, "individual", "all"
-    ).isel(time=[0])
+    expected = compute_pairwise_distances(position, "individual", "all").isel(
+        time=[0]
+    )
     actual = compute_pairwise_distances(
         position.isel(time=[0]), "individual", "all"
     )
