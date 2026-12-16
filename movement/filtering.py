@@ -119,6 +119,9 @@ def interpolate_over_time(
 
     Notes
     -----
+    Missing values are interpolated along the ``time`` coordinate, so
+    unevenly spaced samples are weighted by their time separation.
+
     The ``max_gap`` parameter differs slightly from that in
     :meth:`xarray.DataArray.interpolate_na`, in which the gap size
     is defined as the difference between the ``time`` coordinate values
@@ -128,10 +131,24 @@ def interpolate_over_time(
     data_interpolated = data.interpolate_na(
         dim="time",
         method=method,
-        use_coordinate=False,
-        max_gap=max_gap + 1 if max_gap is not None else None,
+        use_coordinate="time",
         **kwargs,
     )
+    if max_gap is not None:
+        # Limit filling to gaps of at most ``max_gap`` consecutive NaNs.
+        # The gap limit is detected on the sample index, preserving the
+        # documented sample-count semantics of ``max_gap``, while the
+        # interpolated values above follow the ``time`` coordinate.
+        within_gap_limit = data.interpolate_na(
+            dim="time",
+            method=method,
+            use_coordinate=False,
+            max_gap=max_gap + 1,
+            **kwargs,
+        )
+        data_interpolated = data_interpolated.where(
+            data.notnull() | within_gap_limit.notnull()
+        )
     if print_report:
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_interpolated, "output"))
