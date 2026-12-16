@@ -82,15 +82,28 @@ def compute_region_occupancy(
     }
     duplicate_names_used: defaultdict[str, int] = defaultdict(int)
 
+    reserved_names = {r.name for r in regions}
+    used_names = set()
+
     occupancies = {}
     for r in regions:
         name = r.name
         if name in duplicate_names_max_chars:
-            name_suffix = str(duplicate_names_used[name]).zfill(
-                duplicate_names_max_chars[name]
-            )
-            duplicate_names_used[name] += 1
-            name = f"{name}_{name_suffix}"
+            while True:
+                name_suffix = str(duplicate_names_used[name]).zfill(
+                    duplicate_names_max_chars[name]
+                )
+                duplicate_names_used[name] += 1
+                candidate = f"{name}_{name_suffix}"
+
+                if (
+                    candidate not in reserved_names
+                    and candidate not in used_names
+                ):
+                    name = candidate
+                    break
+
+        used_names.add(name)
         occupancies[name] = r.contains_point(data)
 
     return xr.concat(occupancies.values(), dim="region").assign_coords(
