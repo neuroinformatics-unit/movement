@@ -362,6 +362,35 @@ def test_compute_homography_transform_happy_path(
     assert np.allclose(computed_transform, expected_transform, atol=1e-6)
 
 
+def test_compute_homography_transform_point_order():
+    """Check that valid calibration points work regardless of order."""
+    src = np.array(
+        [[1, 1], [0, 0], [2, 0], [2, 2], [0, 2]],
+        dtype=np.float32,
+    )
+    dst = 2 * src + np.array([10, 20])
+
+    # Define the expected transformation matrix.
+    expected = np.array(
+        [
+            [2, 0, 10],
+            [0, 2, 20],
+            [0, 0, 1],
+        ]
+    )
+
+    # Compute the homography using the original point order.
+    actual = compute_homography_transform(src, dst)
+
+    # Reorder the points and compute the homography again.
+    order = [1, 2, 3, 4, 0]
+    reordered = compute_homography_transform(src[order], dst[order])
+
+    # Assert that both matrices match the expected matrix.
+    np.testing.assert_allclose(actual, expected, atol=1e-6)
+    np.testing.assert_allclose(reordered, expected, atol=1e-6)
+
+
 @pytest.mark.parametrize(
     ["src_points", "dst_points", "error"],
     [
