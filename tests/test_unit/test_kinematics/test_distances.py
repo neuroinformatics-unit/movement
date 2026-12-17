@@ -231,9 +231,9 @@ def test_pairwise_distances_preserves_time_dim_for_single_frame():
     )
 
     # Compute distances on the full array then select a single frame.
-    expected = compute_pairwise_distances(
-        position, "individual", "all"
-    ).isel(time=[0])
+    expected = compute_pairwise_distances(position, "individual", "all").isel(
+        time=[0]
+    )
 
     # Select a single frame first, then compute distances.
     actual = compute_pairwise_distances(
