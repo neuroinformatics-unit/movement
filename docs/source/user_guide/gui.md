@@ -486,8 +486,13 @@ The saved file contains a valid
 [movement poses dataset](target-poses-and-bboxes-dataset) with:
 
 - the corrected `position` values; removed keypoints are stored as `NaN`;
-- the `confidence` values, which remain point-wise or individual-wise according
-  to the loaded dataset;
+- the `confidence` values, preserving their original dimensions:
+  - point-wise `(time, keypoint, individual)`: confidence is set to `NaN` for
+    edited keypoints in the edited frame, while all others retain their
+    original values;
+  - individual-wise `(time, individual)`: confidence is set to `NaN` for
+    individuals with any edited keypoint in the edited frame, while all others retain
+    their original values;
 - a boolean `edited` data variable, with dimensions
   `(time, keypoint, individual)`, storing `True` for every edited keypoint and `False` for all others.
 
