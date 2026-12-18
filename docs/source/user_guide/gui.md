@@ -229,8 +229,9 @@ the confidence score provided by the source software,
 and the time in seconds (calculated based on the frame number and
 the `fps` value).
 
-If the source provides individual-wise confidence, the tooltip initially shows
-the same score for each keypoint of that individual in the same frame.
+:::{note}
+For datasets with individual-wise confidence, all keypoints of an individual share the same score in the tooltip for each frame.
+:::
 
 ![napari points tooltip](../_static/napari_points_tooltip.png)
 
