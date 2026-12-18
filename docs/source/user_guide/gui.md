@@ -496,15 +496,7 @@ The saved file contains a valid
 - a boolean `edited` data variable, with dimensions
   `(time, keypoint, individual)`, storing `True` for every edited keypoint and `False` for all others.
 
-For point-wise confidence `(time, keypoint, individual)`, moving or removing a
-keypoint sets that keypoint's score to `NaN` for the affected individual and
-frame. For individual-wise confidence `(time, individual)`, moving or removing
-any keypoint sets the individual's score to `NaN` for that frame. Individual-wise
-scores are preserved for frames and individuals with no such edits, including
-when a keypoint was already missing at load.
-
-The `edited` variable records individual keypoints for either confidence type
-and is included only if at least one flagged keypoint remains in the saved dataset.
+The `edited` variable is included only if at least one keypoint was edited.
 Keypoints or individuals that end up with no data in any frame
 (e.g. because all their points were removed) are dropped from the saved
 dataset. Frames are never dropped: a frame whose points were all removed
