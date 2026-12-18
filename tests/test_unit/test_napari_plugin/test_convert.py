@@ -6,7 +6,7 @@ import pytest
 import xarray as xr
 from pandas.testing import assert_frame_equal
 
-from movement.io import save_poses
+from movement.io import save_dataset, save_poses
 from movement.napari.convert import ds_to_napari_layers, napari_layers_to_ds
 
 
@@ -335,37 +335,62 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
     )
 
 
-@pytest.mark.parametrize("edit", [None, "drag", "delete"])
-@pytest.mark.parametrize("keypoint_idx", [0, 1])
+@pytest.mark.parametrize(
+    ("edit", "keypoint"),
+    [
+        (None, None),
+        ("drag", "centroid"),
+        ("drag", "left"),
+        ("delete", "centroid"),
+        ("delete", "left"),
+    ],
+)
 def test_individual_confidence_round_trip(
-    valid_poses_dataset_with_individual_wise_confidence, edit, keypoint_idx
+    edit,
+    keypoint,
+    valid_poses_dataset_with_individual_wise_confidence,
+    tmp_path,
+    loaded_data_loader,
+    move_point,
+    remove_point,
 ):
+    """Test individual-wise confidence with and without napari edits."""
     ds = valid_poses_dataset_with_individual_wise_confidence.copy(deep=True)
+    individual = "id_0"
     # The loader hides this individual for one frame, but its original
     # detection score still exists.
-    ds.position[0, :, :, 0] = np.nan
-    tracks, _, loaded = ds_to_napari_layers(ds)
-    visible = ~np.isnan(tracks).any(axis=1)
-    loaded["position_is_nan"] = ~visible
-    points = tracks[visible, 1:].copy()
-    live = loaded.loc[visible].reset_index(drop=True)
-    target = (
-        (live.time == ds.time.values[1])
-        & (live.individual == ds.individual.values[0])
-        & (live.keypoint == ds.keypoint.values[keypoint_idx])
+    ds.position.loc[{"time": 0, "individual": individual}] = np.nan
+    filepath = tmp_path / "poses.nc"
+    save_dataset(ds, filepath)
+    loader = loaded_data_loader(
+        filepath, ds.assign_attrs(source_software="movement")
     )
+
+    frame = 1
     expected = ds.confidence.copy(deep=True)
     if edit == "drag":
-        points[target, 1] += 1
-        live["edited"] = target
-        live.loc[target, "confidence"] = np.nan
+        move_point(
+            loader,
+            frame=frame,
+            keypoint=keypoint,
+            individual=individual,
+            new_y=100,
+            new_x=200,
+        )
     elif edit == "delete":
-        points = points[~target]
-        live = live.loc[~target]
-    if edit:
-        expected[1, 0] = np.nan
+        remove_point(
+            loader, frame=frame, keypoint=keypoint, individual=individual
+        )
+    if edit is not None:
+        expected.loc[{"time": frame, "individual": individual}] = np.nan
 
-    saved = napari_layers_to_ds(points, live.to_dict("list"), loaded, ds.attrs)
+    saved = napari_layers_to_ds(
+        points_as_napari=loader.points_layer.data,
+        properties=loader.points_layer.properties,
+        properties_with_nans=loader.properties,
+        attrs=loader.ds_attrs,
+    )
+
     xr.testing.assert_identical(saved.confidence, expected)
 
 
