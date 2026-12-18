@@ -181,11 +181,8 @@ def ds_to_napari_layers(
         )
 
     # Construct the properties DataFrame
-    # Stack individual, time and keypoint (if present) dimensions
-    # into a new single dimension named "tracks"
     properties = _construct_properties_dataframe(ds.stack(tracks=row_dims))
     if ds.ds_type == "poses" and "keypoint" not in ds.confidence.dims:
-        # The loader keeps this full table in the Points layer metadata.
         properties.attrs["individual_wise_confidence"] = True
 
     return points_as_napari, bboxes_as_napari, properties
@@ -445,19 +442,23 @@ def napari_layers_to_ds(
             live_frames=points_as_napari[:, 0],
             live_properties=properties_df,
         )
-        removed_da = (
+        loaded_das = (
             properties_with_nans.assign(removed=removed)
-            .set_index(["time", "keypoint", "individual"])["removed"]
+            .set_index(["time", "keypoint", "individual"])[
+                ["confidence", "position_is_nan", "removed"]
+            ]
             .to_xarray()
             .reindex(
                 time=time_coords,
                 keypoint=keypoint_coords,
                 individual=individual_coords,
-                fill_value=False,
             )
         )
         # A point counts as edited if it was dragged in napari or removed
-        edited_da = live_das["edited"].fillna(False).astype(bool) | removed_da
+        edited_da = (
+            live_das["edited"].fillna(False).astype(bool)
+            | loaded_das["removed"]
+        )
 
         ds = xr.Dataset(
             data_vars={
@@ -491,18 +492,10 @@ def napari_layers_to_ds(
         if properties_with_nans.attrs.get("individual_wise_confidence"):
             # The loaded table contains the original score even for points
             # with missing positions. Each keypoint has the same copy.
-            original = (
-                properties_with_nans.drop_duplicates(["time", "individual"])
-                .set_index(["time", "individual"])["confidence"]
-                .to_xarray()
-            )
-            # Dragging clears live confidence. A deleted point has no
-            # live row. Previously missing points can already carry an
-            # edited flag, so only consider positions visible at load.
-            visible_at_load = ~properties_with_nans.set_index(
-                ["time", "keypoint", "individual"]
-            )["position_is_nan"].to_xarray()
-            changed = visible_at_load & edited_da & confidence_da.isnull()
+            original = loaded_das["confidence"].isel(keypoint=0, drop=True)
+            # Only consider positions visible at load, which have been
+            # edited (NaN confidence) as changed.
+            changed = ~loaded_das["position_is_nan"] & confidence_da.isnull()
             ds["confidence"] = original.where(~changed.any("keypoint"))
 
         # Drop `edited` entirely if nothing survived the trim above:
