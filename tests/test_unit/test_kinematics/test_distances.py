@@ -207,3 +207,41 @@ def test_compute_pairwise_distances_with_invalid_input(
         compute_pairwise_distances(
             request.getfixturevalue(ds).position, dim, pairs
         )
+
+
+def test_pairwise_distances_preserves_time_dim_for_single_frame():
+    """Regression test for #1248.
+
+    compute_pairwise_distances must preserve the time dimension and its
+    coordinate when the input contains exactly one time point.  Previously,
+    squeeze(drop=True) in _cdist removed the time dimension in that case,
+    making downstream time-based selection fail.
+    """
+    position = xr.DataArray(
+        [
+            [[0.0, 0.0], [3.0, 4.0]],
+            [[0.0, 0.0], [6.0, 8.0]],
+        ],
+        dims=["time", "individual", "space"],
+        coords={
+            "time": [10, 20],
+            "individual": ["animal1", "animal2"],
+            "space": ["x", "y"],
+        },
+    )
+
+    # Compute distances on the full array then select a single frame.
+    expected = compute_pairwise_distances(position, "individual", "all").isel(
+        time=[0]
+    )
+
+    # Select a single frame first, then compute distances.
+    actual = compute_pairwise_distances(
+        position.isel(time=[0]), "individual", "all"
+    )
+
+    # Both paths must produce identical results, including the time coordinate.
+    xr.testing.assert_identical(expected, actual)
+
+    # Time-based selection must work on the single-frame result.
+    assert float(actual.sel(time=10)) == pytest.approx(5.0)
