@@ -1,12 +1,9 @@
 """Test suite for the movement.napari.convert module."""
 
-from unittest.mock import Mock
-
 import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-from napari.layers.base import ActionType
 from pandas.testing import assert_frame_equal
 
 from movement.io import save_poses
@@ -115,6 +112,8 @@ def valid_bboxes_confidence_with_all_nan(valid_bboxes_dataset):
     [
         "dataset",
         "dataset_with_nan",
+        "dataset_transposed",
+        "dataset_yx_swapped",
         "confidence_with_some_nan",
         "confidence_with_all_nan",
     ],
@@ -187,6 +186,8 @@ def test_valid_poses_dataset_to_napari_arrays(ds_dataset, request):
     [
         "dataset",
         "dataset_with_nan",
+        "dataset_transposed",
+        "dataset_yx_swapped",
         "confidence_with_some_nan",
         "confidence_with_all_nan",
     ],
@@ -252,20 +253,25 @@ def test_valid_bboxes_dataset_to_napari_arrays(ds_dataset, request):
 
 
 @pytest.mark.parametrize(
-    "ds_name, expected_exception",
+    "ds_name, expected_exception, expected_match",
     [
-        ("not_a_dataset", AttributeError),
-        ("empty_dataset", KeyError),
-        ("missing_var_poses_dataset", AttributeError),
-        ("missing_dim_poses_dataset", KeyError),
+        ("not_a_dataset", AttributeError, None),
+        ("empty_dataset", AttributeError, None),
+        ("missing_var_poses_dataset", AttributeError, None),
+        ("missing_dim_poses_dataset", ValueError, "tame"),
+        ("valid_poses_dataset_3d", ValueError, "2D"),
+        ("valid_poses_dataset_multiview", ValueError, "view"),
     ],
 )
-def test_invalid_poses_to_napari_layers(ds_name, expected_exception, request):
+def test_invalid_poses_to_napari_layers(
+    ds_name, expected_exception, expected_match, request
+):
     """Test that the conversion from movement poses dataset to napari
-    arrays raises the expected error for invalid datasets.
+    arrays raises the expected error for invalid or unsupported
+    (e.g. 3D or multi-view) datasets.
     """
     ds = request.getfixturevalue(ds_name)
-    with pytest.raises(expected_exception):
+    with pytest.raises(expected_exception, match=expected_match):
         ds_to_napari_layers(ds)
 
 
@@ -317,9 +323,7 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
     # the loader widget converts tracks layers to points layer by
     # dropping the track_id column
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
-        drop=True
-    )
+    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
 
     reconstructed_ds = napari_layers_to_ds(
         napari_points, properties, properties_with_nan, attrs=ds.attrs
@@ -397,24 +401,30 @@ def test_napari_layers_to_ds_bboxes_not_implemented():
         )
 
 
-def _move_point(loader, frame, keypoint, individual, new_y, new_x):
-    """Simulate a user dragging a single point to a new position."""
-    live_props = loader.points_layer.properties
-    edit_idx = int(
-        np.flatnonzero(
-            (live_props["time"] == frame)
-            & (live_props["keypoint"] == keypoint)
-            & (live_props["individual"] == individual)
-        )[0]
-    )
-    loader.points_layer.data[edit_idx, 1] = new_y
-    loader.points_layer.data[edit_idx, 2] = new_x
+@pytest.mark.parametrize("dtype", [float, object])
+def test_missing_edited_flags_load_as_false(valid_poses_dataset, dtype):
+    """Test that NaN ``edited`` flags are loaded as ``False``.
 
-    mock_event = Mock()
-    mock_event.source = loader.points_layer
-    mock_event.action = ActionType.CHANGED
-    mock_event.data_indices = (edit_idx,)
-    loader._on_points_data_changed(mock_event)
+    Combining datasets with ``xr.concat`` or ``xr.merge`` can upcast
+    the boolean ``edited`` variable and fill gaps with NaN. We want to
+    ensure that these NaN values are treated as ``False`` when
+    converting to napari layers.
+    """
+    # Create a dataset with an ``edited`` variable that has NaN values
+    ds = valid_poses_dataset.copy()
+    ds["edited"] = xr.full_like(ds["confidence"], np.nan, dtype=dtype)
+    edited_point = {"time": 0, "keypoint": "centroid", "individual": "id_0"}
+    ds["edited"].loc[edited_point] = True
+    ds["edited"].loc[{**edited_point, "time": 1}] = False
+
+    # Convert the dataset to napari layers
+    _, _, properties_df = ds_to_napari_layers(ds)
+
+    # Check that the ``edited`` property column is boolean
+    # and that the NaN values are treated as False
+    assert properties_df["edited"].dtype == bool
+    edited_rows = properties_df[properties_df["edited"]]
+    assert edited_rows[list(edited_point)].to_dict("records") == [edited_point]
 
 
 @pytest.mark.parametrize("nan_location", NAN_LOCATIONS)
@@ -423,6 +433,7 @@ def test_edited_pose_napari_layers(
     valid_poses_path_and_ds,
     valid_poses_path_and_ds_with_localised_nans,
     loaded_data_loader,
+    move_point,
 ):
     """Test that :func:`napari_layers_to_ds` correctly converts edited layers,
     and sets the new confidence value to ``NaN`` after the edit.
@@ -443,7 +454,7 @@ def test_edited_pose_napari_layers(
     frame = 2  # safe: not NaN in any parametrize case
     keypoint = "centroid"
     individual = "id_0"
-    _move_point(
+    move_point(
         loader,
         frame=frame,
         keypoint=keypoint,
@@ -482,20 +493,21 @@ def test_edited_pose_napari_layers(
 
 
 @pytest.mark.parametrize("nan_location", NAN_LOCATIONS)
-def test_edited_property_round_trip(
+def test_dragged_point_round_trip(
     nan_location,
     valid_poses_path_and_ds,
     valid_poses_path_and_ds_with_localised_nans,
     loaded_data_loader,
+    move_point,
 ):
-    """Test that an ``edited`` variable survives a full round trip.
+    """Test that a dragged point keeps ``edited=True`` over a round trip.
 
-    Once a dataset has been reconstructed with an ``edited`` variable
-    (e.g. from a previous napari editing session), it must be possible
+    Once a point has been dragged in napari and the dataset has been
+    reconstructed with an ``edited`` variable, it must be possible
     to load it back into napari via :func:`ds_to_napari_layers`, and
     to convert it back again via :func:`napari_layers_to_ds`, without
-    losing the ``edited`` flags. This simulates reopening a
-    previously-edited dataset in a new napari session.
+    losing the ``edited`` flag. This simulates reopening a dataset
+    with dragged points in a new napari session.
     """
     if nan_location is None:
         filepath, ds_loaded = valid_poses_path_and_ds
@@ -505,7 +517,7 @@ def test_edited_property_round_trip(
         )
     loader = loaded_data_loader(filepath, ds_loaded)
 
-    _move_point(
+    move_point(
         loader,
         frame=2,  # safe: not NaN in any parametrize case
         keypoint="centroid",
@@ -531,15 +543,62 @@ def test_edited_property_round_trip(
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
     properties_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
-        drop=True
-    )
+    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
 
     reconstructed_ds = napari_layers_to_ds(
         napari_points, properties, properties_with_nan, attrs=ds.attrs
     )
 
     assert reconstructed_ds["edited"].dtype == bool
+    xr.testing.assert_equal(reconstructed_ds, ds)
+
+
+@pytest.mark.parametrize("nan_location", NAN_LOCATIONS)
+def test_removed_point_round_trip(
+    nan_location,
+    valid_poses_path_and_ds,
+    valid_poses_path_and_ds_with_localised_nans,
+    loaded_data_loader,
+):
+    """Test that a removed point keeps ``edited=True`` over a round trip.
+
+    Mirrors :func:`test_dragged_point_round_trip`, but the point is
+    removed instead of moved. On reload the removed point is a NaN row,
+    absent from the live layer, so its flag must come from the loaded
+    properties rather than from the live ones.
+    """
+    if nan_location is None:
+        filepath, ds_loaded = valid_poses_path_and_ds
+    else:
+        filepath, ds_loaded = valid_poses_path_and_ds_with_localised_nans(
+            nan_location
+        )
+    loader = loaded_data_loader(filepath, ds_loaded)
+    points, properties = _remove_points(
+        loader,
+        {"time": [2], "individual": ["id_0"], "keypoint": ["centroid"]},
+    )
+
+    ds = napari_layers_to_ds(
+        points_as_napari=points,
+        properties=properties,
+        properties_with_nans=loader.properties,
+        attrs=ds_loaded.attrs,
+    )
+    assert ds["edited"].sel(time=2, individual="id_0", keypoint="centroid")
+
+    # Load the dataset back into napari layers, filter out NaN position
+    # rows as the loader widget does, and convert back again.
+    napari_tracks, _, properties_with_nan = ds_to_napari_layers(ds)
+    valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
+    properties_with_nan["position_is_nan"] = ~valid_point_mask
+    napari_points = napari_tracks[valid_point_mask, 1:]
+    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
+
+    reconstructed_ds = napari_layers_to_ds(
+        napari_points, properties, properties_with_nan, attrs=ds.attrs
+    )
+
     xr.testing.assert_equal(reconstructed_ds, ds)
 
 

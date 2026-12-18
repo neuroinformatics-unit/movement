@@ -12,35 +12,41 @@ Use the project name `movement` in lowercase, even at the beginning of a sentenc
 The official graphic assets for `movement` can be found below and on [Zenodo](https://doi.org/10.5281/zenodo.17902182),
 shared under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
 
-::::{grid} 1 1 3 3
+:::::{grid} 1 1 3 3
 :gutter: 1 1 2 2
 
-:::{grid-item-card}
+::::{grid-item-card}
 :columns: 3
 :img-top: ../_static/movement_logo.svg
 Primary logo
-+++
+
+:::{card-footer}
 [SVG](../_static/movement_logo.svg)
 [PNG](../_static/movement_logo.png)
 :::
-:::{grid-item-card}
+::::
+::::{grid-item-card}
 :columns: 3
 :img-top: ../_static/movement_favicon.svg
 Compact logo
-+++
+
+:::{card-footer}
 [SVG](../_static/movement_favicon.svg)
 [PNG](../_static/movement_favicon.png)
 :::
+::::
 
-:::{grid-item-card}
+::::{grid-item-card}
 :columns: 6
 :img-top: ../_static/movement_overview.png
 Overview figure
-+++
+
+:::{card-footer}
 [PNG](../_static/movement_overview.png)
 :::
-
 ::::
+
+:::::
 
 ## Typeface & colours
 
@@ -84,9 +90,9 @@ A selection of talks, posters, and blogposts about `movement`.
 |-------|-------|------|------|
 | Poster  | Multiple conferences | Apr 2025 onwards | [PDFs on Zenodo](https://doi.org/10.5281/zenodo.17924159) |
 | Talk  | [TheBehaviourForum](https://www.thebehaviourforum.org) Virtual Workshop | Apr 2026 | [Video on YouTube](https://www.youtube.com/watch?v=RUDhXB1ZZIg) |
-| Talk  | [FOSDEM 2026](https://fosdem.org/2026/schedule/) | Jan 2026 | [Video on fosdem.org](https://fosdem.org/2026/schedule/event/9VLSXV-movement-tracks-python/) |
+| Talk  | [FOSDEM 2026](https://archive.fosdem.org/2026/schedule/) | Jan 2026 | [Video on fosdem.org](https://archive.fosdem.org/2026/schedule/event/9VLSXV-movement-tracks-python/) |
 | Talk  | [CBIAS 2025](https://www.crick.ac.uk/whats-on/crick-bioimage-analysis-symposium-2025) | Nov 2025 | [Slides](https://neuroinformatics.dev/slides-movement-cbias2025/) |
-| Blogpost  | [UCL-ARC Showcase](https://www.ucl.ac.uk/advanced-research-computing/arc-showcase) | May 2025 | [URL](https://www.ucl.ac.uk/advanced-research-computing/case-studies/2025/may/movement-python-package-simplifies-analysis-animals-motion) |
+| Blogpost  | [UCL-ARC Life Sciences Collaborations](https://www.ucl.ac.uk/research-innovation/advanced-research-computing/collaborations-and-consultancy/life-sciences-collaborations) | May 2025 | [Blogpost](https://www.ucl.ac.uk/research-innovation/case-studies/2025/may/movement-python-package-simplifies-analysis-animals-motion) |
 | Talk  | [ABIDE](https://abide.ics.ulisboa.pt/en/) Seminar | Feb 2025 | [Video on YouTube](https://www.youtube.com/watch?v=GXBQsqqZZTg) |
 
 

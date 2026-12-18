@@ -5,7 +5,9 @@ This is because mocking widget methods would not work after the widget is
 instantiated (the methods would have already been connected to signals).
 """
 
+import warnings
 from contextlib import nullcontext as does_not_raise
+from functools import partial
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -26,7 +28,6 @@ from napari.layers import (
 from napari.layers.base import ActionType
 from napari.settings import get_settings
 from napari.utils.events import EmitterGroup
-from pytest import DATA_PATHS
 from qtpy.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -34,13 +35,16 @@ from qtpy.QtWidgets import (
     QPushButton,
 )
 
-from movement.napari.loader_widgets import (
-    SUPPORTED_BBOXES_FILES,
-    DataLoader,
+from movement.io.load import get_supported_source_software
+from movement.napari.layer_wiring import (
+    MAX_FRAME_IDX_KEY,
+    on_points_data_changed,
+    set_point_symbol_by_edited,
+    update_frame_slider_range,
 )
-
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:.*Previous color_by key.*:UserWarning"
+from movement.napari.loader_widgets import (
+    GUI_UNSUPPORTED_SOURCE_SOFTWARE,
+    DataLoader,
 )
 
 
@@ -69,19 +73,18 @@ def test_data_loader_widget_instantiation(make_napari_viewer_proxy):
     # Make sure that layer tooltips are enabled
     assert get_settings().appearance.layer_tooltip_visibility is True
 
-    # Test methods are connected to layer events
+    # Test the frame slider update is connected to layer events as a
+    # partial (which napari holds as a strong reference and therefore
+    # outlives the widget).
     assert all(
-        [
-            data_loader_widget._update_frame_slider_range.__name__
-            in [
-                cb[1]
-                for cb in event.callbacks
-                if not isinstance(cb, EmitterGroup)
-            ]
-            for event in [
-                data_loader_widget.viewer.layers.events.inserted,
-                data_loader_widget.viewer.layers.events.removed,
-            ]
+        any(
+            isinstance(cb, partial) and cb.func is update_frame_slider_range
+            for cb in event.callbacks
+            if not isinstance(cb, EmitterGroup)
+        )
+        for event in [
+            data_loader_widget.viewer.layers.events.inserted,
+            data_loader_widget.viewer.layers.events.removed,
         ]
     )
 
@@ -101,6 +104,19 @@ def test_button_connected_to_on_clicked(
     mock_method.assert_called_once()
 
 
+def test_source_software_combo_items(make_napari_viewer_proxy):
+    """Test that the combo lists all registered loaders the GUI supports,
+    plus the netCDF option, and excludes the unsupported ones.
+    """
+    data_loader_widget = DataLoader(make_napari_viewer_proxy())
+    combo = data_loader_widget.source_software_combo
+    items = {combo.itemText(i) for i in range(combo.count())}
+    expected = (
+        set(get_supported_source_software()) - GUI_UNSUPPORTED_SOURCE_SOFTWARE
+    )
+    assert items == expected
+
+
 def test_source_software_combo_connected_to_handler(
     make_napari_viewer_proxy, mocker
 ):
@@ -114,7 +130,7 @@ def test_source_software_combo_connected_to_handler(
     # Resetting the mock
     mock_method.reset_mock()
 
-    netcdf_text = "movement (netCDF)"
+    netcdf_text = "movement"
     data_loader_widget.source_software_combo.setCurrentText(netcdf_text)
     mock_method.assert_called_once_with(netcdf_text)
 
@@ -127,13 +143,17 @@ def test_on_layer_added_and_deleted(
     layer_type, sample_layer_data, make_napari_viewer_proxy, mocker
 ):
     """Test the frame slider update is called when a layer is added/removed."""
-    # Create a mock napari viewer
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
-
-    # Mock the frame slider check method
+    # Mock the frame slider check function.
+    # We need to mock the function before the widget connects it. This is
+    # because the connection is a `partial`, which holds a
+    # direct reference to the function object, rather than looking it up
+    # by its name. Patching only swaps what the module attribute points to.
     mock_frame_slider_check = mocker.patch(
-        "movement.napari.loader_widgets.DataLoader._update_frame_slider_range"
+        "movement.napari.layer_wiring.update_frame_slider_range"
     )
+
+    # Create a mock napari viewer and wire the mocked callback
+    data_loader_widget = DataLoader(make_napari_viewer_proxy())
 
     # Add a sample layer to the viewer
     mock_layer = layer_type(
@@ -158,7 +178,7 @@ def test_on_layer_added_and_deleted(
 @pytest.mark.parametrize(
     "choice, fps_enabled, tooltip_contains",
     [
-        ("movement (netCDF)", False, "netCDF file attributes"),
+        ("movement", False, "read directly \nfrom the file"),
         ("SLEAP", True, "Set the frames per second"),
         ("DeepLabCut", True, "Set the frames per second"),
     ],
@@ -191,10 +211,10 @@ def test_on_source_software_changed_sets_fps_state(
     "file_path",
     [
         str(
-            DATA_PATHS.get("DLC_single-wasp.predictions.h5").parent
+            pytest.DATA_PATHS.get("DLC_single-wasp.predictions.h5").parent
         ),  # valid file path poses
         str(
-            DATA_PATHS.get("VIA_single-crab_MOCA-crab-1.csv").parent
+            pytest.DATA_PATHS.get("VIA_single-crab_MOCA-crab-1.csv").parent
         ),  # valid file path bboxes
         "",  # empty string, simulate user canceling the dialog
     ],
@@ -223,11 +243,12 @@ def test_on_browse_clicked(file_path, make_napari_viewer_proxy, mocker):
 @pytest.mark.parametrize(
     "source_software, expected_file_filter",
     [
-        ("DeepLabCut", "*.h5 *.csv"),
+        ("DeepLabCut", "*.csv *.h5"),
         ("SLEAP", "*.h5 *.slp"),
         ("LightningPose", "*.csv"),
         ("VIA-tracks", "*.csv"),
-        ("movement (netCDF)", "*.nc"),
+        ("COCO", "*.json"),
+        ("movement", "*.nc"),
     ],
 )
 def test_on_browse_clicked_file_filters(
@@ -300,13 +321,13 @@ def test_on_load_clicked_without_file_path(make_napari_viewer_proxy, capsys):
         ),  # three individuals, one keypoint
         (
             "MOVE_two-mice_octagon.analysis.nc",
-            "movement (netCDF)",
+            "movement",
             (126000, 4),
             False,
         ),
         (
             "MOVE_single-crab_MOCA-crab-1_linear-interp.nc",
-            "movement (netCDF)",
+            "movement",
             (168, 4),
             True,
         ),
@@ -375,7 +396,7 @@ def test_on_load_clicked_with_valid_file_path(
     assert tracks_layer.name == f"tracks: {file_path.name}"
 
     # Check that a Shapes layer was added to the viewer if the data is bboxes
-    if source_software in SUPPORTED_BBOXES_FILES:
+    if is_bbox:
         boxes_layer = viewer.layers[2]
         assert boxes_layer.name == f"boxes: {file_path.name}"
 
@@ -407,7 +428,7 @@ def test_on_load_clicked_with_valid_file_path(
         # For netCDF files, fps should be read from file metadata
         (
             "MOVE_two-mice_octagon.analysis.nc",
-            "movement (netCDF)",
+            "movement",
             1.0,
             50.0,  # fps from file overwrites set_fps
         ),
@@ -456,47 +477,50 @@ def test_fps_handling_on_load(
 
 
 @pytest.mark.parametrize(
-    "fixture_name, expected_error_message",
+    "fixture_name, source_software, expected_message",
     [
+        # load_dataset rejects the file (validator-specific failures are
+        # covered in the validator tests)
         (
-            "invalid_netcdf_file_missing_confidence",
-            "does not appear to be a valid movement poses dataset",
+            "wrong_extension_file",
+            "DeepLabCut",
+            "Unsupported format for 'DeepLabCut'",
         ),
+        # File loads, but the dataset cannot be shown as napari layers
+        ("valid_netcdf_file_3d", "movement", "Only 2D data"),
         (
-            "unopenable_netcdf_file",
-            "Error opening netCDF file",
-        ),
-        (
-            "invalid_dstype_netcdf_file",
-            "unknown 'ds_type' attribute",
+            "valid_netcdf_file_multiview",
+            "movement",
+            "Unsupported dimension(s) ['view']",
         ),
     ],
-    ids=["missing_confidence", "unopenable", "invalid_ds_type"],
+    ids=["load-fails", "3d-data", "multiview-data"],
 )
-def test_on_load_clicked_with_invalid_netcdf(
+def test_on_load_clicked_with_invalid_file(
     make_napari_viewer_proxy,
     mocker,
     fixture_name,
-    expected_error_message,
+    source_software,
+    expected_message,
     request,
 ):
-    """Test that show_error is called when loading invalid netCDF files."""
-    data_loader_widget = DataLoader(make_napari_viewer_proxy())
-
+    """Test that errors from loading invalid files, or files that cannot be
+    shown as napari layers (e.g. 3D or multi-view), are shown to the user
+    and no layers are added.
+    """
+    viewer = make_napari_viewer_proxy()
+    data_loader_widget = DataLoader(viewer)
     mock_show_error = mocker.patch("movement.napari.loader_widgets.show_error")
-
-    # Get the fixture value dynamically
     file_path = request.getfixturevalue(fixture_name)
-
-    data_loader_widget.file_path_edit.setText(file_path)
-    data_loader_widget.source_software_combo.setCurrentText(
-        "movement (netCDF)"
-    )
+    data_loader_widget.file_path_edit.setText(str(file_path))
+    data_loader_widget.source_software_combo.setCurrentText(source_software)
     data_loader_widget._on_load_clicked()
 
     mock_show_error.assert_called_once()
-    call_args = mock_show_error.call_args[0][0]
-    assert expected_error_message in call_args
+    error_message = mock_show_error.call_args.args[0]
+    assert error_message.startswith("Failed to load dataset")
+    assert expected_message in error_message
+    assert len(viewer.layers) == 0
 
 
 # ------------------- tests for dimension slider ----------------------------#
@@ -523,7 +547,13 @@ def test_dimension_slider_with_nans(
     make_napari_viewer_proxy,
 ):
     """Test that the dimension slider is set to the total number of frames
-    when data layers with NaNs are loaded.
+    when data layers with NaNs are loaded, and stays there after a point edit.
+
+    napari recomputes ``dims.range`` from the live (NaN-filtered) layer extent
+    on every data edit, which would drop the padding for leading/trailing
+    all-NaN frames. ``update_frame_slider_range`` is wired to the Points
+    layer's ``events.data`` to re-pad it, so the range (and the playhead) must
+    not shift when a point is dragged.
     """
     # Get data with nans at the expected locations
     nan_location = {
@@ -566,9 +596,16 @@ def test_dimension_slider_with_nans(
     data_loader_widget._on_load_clicked()
 
     # Check the frame slider is set to the full range of frames
-    assert viewer.dims.range[0] == RangeTuple(
-        start=0.0, stop=ds.position.shape[0] - 1, step=1.0
-    )
+    full_range = RangeTuple(start=0.0, stop=ds.position.shape[0] - 1, step=1.0)
+    assert viewer.dims.range[0] == full_range
+
+    # Edit a point via the real .data setter (what a drag does under the
+    # hood): this makes napari recompute dims.range from the live extent.
+    # The range must still span the full frame count, NaN frames included.
+    new_data = data_loader_widget.points_layer.data.copy()
+    new_data[0, 1:] = [100, 200]
+    data_loader_widget.points_layer.data = new_data
+    assert viewer.dims.range[0] == full_range
 
 
 @pytest.mark.parametrize(
@@ -751,7 +788,7 @@ def test_dimension_slider_with_layer_types(
     data_loader_widget._on_load_clicked()
 
     # Get number of frames in pose data
-    n_frames_data = viewer.layers[0].metadata["max_frame_idx"]
+    n_frames_data = viewer.layers[0].metadata[MAX_FRAME_IDX_KEY]
 
     # Load mock data as the relevant layer type
     mock_layer = layer_type(
@@ -798,16 +835,16 @@ def test_empty_layer_excluded_from_frame_slider_update(
 ):
     """Test that empty layers don't cause an error in frame slider update.
 
-    Empty Shapes and Points layers are excluded from the candidate layers
-    in _update_frame_slider_range, so max() is never called on an empty
-    sequence.
+    Empty Shapes and Points layers carry no MAX_FRAME_IDX_KEY, so they are
+    not candidates in update_frame_slider_range and cannot contribute an
+    extent of their own.
     """
     viewer = make_napari_viewer_proxy()
     loader = DataLoader(viewer)
     add_layer(viewer)
 
     with does_not_raise():
-        loader._update_frame_slider_range()
+        update_frame_slider_range(loader.viewer)
 
 
 # ------------------- tests for layers style ----------------------------#
@@ -946,6 +983,54 @@ def test_add_points_and_tracks_layer_style(
         )
 
 
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "VIA_single-crab_MOCA-crab-1.csv",
+        "VIA_multiple-crabs_5-frames_labels.csv",
+    ],
+    ids=["fewer than 16 individuals", "16 or more individuals"],
+)
+def test_boxes_layer_edge_colors_are_categorical(
+    filename, make_napari_viewer_proxy
+):
+    """Test that box edges are coloured categorically, without warnings.
+
+    Regression test: napari guesses the colour mode of an integer
+    ``edge_color`` property, so box edges were categorical (with a
+    warning) below 16 individuals and continuous otherwise. Casting the
+    property to object dtype makes napari always treat it as
+    categorical, so box edges use the colour cycle and match each
+    individual's points.
+    """
+    file_path = pytest.DATA_PATHS.get(filename)
+    loader = DataLoader(make_napari_viewer_proxy())
+    loader.file_path_edit.setText(file_path.as_posix())
+    loader.source_software_combo.setCurrentText("VIA-tracks")
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        loader._on_load_clicked()
+    assert not any("looks like categorical" in str(w.message) for w in record)
+
+    boxes_layer, points_layer = loader.bboxes_layer, loader.points_layer
+    assert boxes_layer.edge_color_mode == "cycle"
+    edge_color_by_id = dict(
+        zip(
+            boxes_layer.features["individual"],
+            map(tuple, boxes_layer.edge_color),
+            strict=True,
+        )
+    )
+    face_color_by_id = dict(
+        zip(
+            points_layer.features["individual"],
+            map(tuple, points_layer.face_color),
+            strict=True,
+        )
+    )
+    assert edge_color_by_id == face_color_by_id
+
+
 def test_set_point_symbol_by_edited_no_edited_property_is_noop(
     valid_poses_path_and_ds, loaded_data_loader
 ):
@@ -956,7 +1041,7 @@ def test_set_point_symbol_by_edited_no_edited_property_is_noop(
     loader = loaded_data_loader(filepath, ds)
 
     original_symbol = loader.points_layer.symbol.copy()
-    loader._set_point_symbol_by_edited(loader.points_layer)
+    set_point_symbol_by_edited(loader.points_layer)
 
     np.testing.assert_array_equal(loader.points_layer.symbol, original_symbol)
 
@@ -967,7 +1052,7 @@ def test_on_points_data_changed_ignores_tracks_layer(
     """Test that the callback does not modify a layer's properties
     when the data change occurs on a non-Points layer.
 
-    Verifies that `DataLoader._on_points_data_changed` returns early
+    Verifies that `on_points_data_changed` returns early
     without modifying confidence when `event.source` is not a
     `napari.layers.Points` instance.
     """
@@ -989,7 +1074,7 @@ def test_on_points_data_changed_ignores_tracks_layer(
     mock_event.action = ActionType.CHANGED
     mock_event.data_indices = (0,)
 
-    loader._on_points_data_changed(mock_event)
+    on_points_data_changed(mock_event)
 
     # Check tracks layer properties are unchanged
     np.testing.assert_array_equal(
@@ -1002,21 +1087,22 @@ def test_on_points_data_changed_ignores_tracks_layer(
     "action_type",
     [
         ActionType.ADDED,
-        ActionType.REMOVED,
         ActionType.ADDING,
         ActionType.REMOVING,
         ActionType.CHANGING,
     ],
 )
-def test_on_points_data_changed_ignores_non_move_events(
+def test_on_points_data_changed_ignores_unhandled_action_types(
     action_type, valid_poses_path_and_ds, loaded_data_loader
 ):
-    """Test that the callback leaves confidence untouched for non-drag events.
+    """Test that the callback leaves confidence untouched for other events.
 
-    Verifies that :meth:`DataLoader._on_points_data_changed` only acts on
-    ``ActionType.CHANGED`` (completed drag) and ignores all other action types,
-    including ``ADDING``, ``ADDED``, ``REMOVING``, ``REMOVED``, and
-    ``CHANGING`` (in-progress drag).
+    Verifies that :func:`on_points_data_changed` leaves
+    ``confidence`` untouched for action types it does not act on:
+    ``ADDING``, ``ADDED``, ``REMOVING``, and ``CHANGING``
+    (in-progress drag). The two action types it does handle,
+    ``ActionType.CHANGED`` (completed drag) and ``ActionType.REMOVED``
+    (completed removal), are covered elsewhere.
     """
     filepath, ds_loaded = valid_poses_path_and_ds
     loader = loaded_data_loader(filepath, ds_loaded)
@@ -1028,12 +1114,205 @@ def test_on_points_data_changed_ignores_non_move_events(
     mock_event.action = action_type
     mock_event.data_indices = (0,)
 
-    loader._on_points_data_changed(mock_event)
+    on_points_data_changed(mock_event)
 
     pd.testing.assert_series_equal(
         loader.points_layer.features["confidence"],
         original_confidence,
     )
+
+
+def test_on_points_data_changed_syncs_tracks_layer(
+    valid_poses_path_and_ds, loaded_data_loader, move_point
+):
+    """Test that dragging a point updates the corresponding Tracks layer.
+
+    Verifies that :func:`on_points_data_changed` writes a
+    moved point's new (frame, y, x) to the same row in the Tracks
+    layer, and leaves every other row untouched.
+    """
+    filepath, ds = valid_poses_path_and_ds
+    loader = loaded_data_loader(filepath, ds)
+
+    original_tracks_data = loader.tracks_layer.data.copy()
+
+    move_point(
+        loader,
+        frame=5,
+        keypoint="centroid",
+        individual="id_0",
+        new_y=100,
+        new_x=200,
+    )
+
+    # `edited` flags exactly the dragged row; use it to partition rows
+    edited = loader.points_layer.properties["edited"]
+    moved_index = int(np.flatnonzero(edited)[0])
+    new_position = loader.points_layer.data[moved_index]
+
+    # The dragged row is updated to the new position in the Tracks layer...
+    np.testing.assert_array_equal(
+        loader.tracks_layer.data[moved_index, 1:], new_position
+    )
+    # ...while every non-edited row is untouched.
+    np.testing.assert_array_equal(
+        loader.tracks_layer.data[~edited], original_tracks_data[~edited]
+    )
+
+
+def test_on_points_data_changed_preserves_tracks_color_by(
+    valid_poses_path_and_ds, loaded_data_loader, move_point
+):
+    """Test that dragging a point leaves the Tracks layer's colouring intact.
+
+    Regression test for GH issue #573: setting ``Tracks.data`` resets
+    the layer's features to empty, which transiently invalidates
+    ``color_by`` and triggers a spurious "Previous color_by key ...
+    not present in features" warning. ``set_tracks_layer_data``
+    restores ``color_by`` and the ``*_factorized`` property right after,
+    so both should be unchanged once a drag completes.
+    """
+    filepath, ds = valid_poses_path_and_ds
+    loader = loaded_data_loader(filepath, ds)
+
+    color_by = loader.tracks_layer.color_by
+    original_factorized = loader.tracks_layer.properties[color_by].copy()
+
+    move_point(
+        loader,
+        frame=5,
+        keypoint="centroid",
+        individual="id_0",
+        new_y=100,
+        new_x=200,
+    )
+
+    assert loader.tracks_layer.color_by == color_by
+    np.testing.assert_array_equal(
+        loader.tracks_layer.properties[color_by], original_factorized
+    )
+
+
+def test_on_points_data_removes_tracks_layer_row(
+    valid_poses_path_and_ds, loaded_data_loader, remove_point
+):
+    """Test that deleting a point removes the matching row from Tracks.
+
+    Verifies that `on_points_data_changed` reacts to
+    the real ``ActionType.REMOVED`` event fired by napari's own
+    ``Points.remove`` by dropping the same row from the companion
+    Tracks layer, leaving every other row untouched.
+    """
+    filepath, ds = valid_poses_path_and_ds
+    loader = loaded_data_loader(filepath, ds)
+
+    original_tracks = loader.tracks_layer.data.copy()
+
+    edit_idx = remove_point(
+        loader, frame=5, keypoint="centroid", individual="id_0"
+    )
+    assert len(loader.tracks_layer.data) == len(original_tracks) - 1
+
+    # Rows before the deleted one are untouched; rows after it have
+    # shifted up by one position, as ``np.delete`` does.
+    np.testing.assert_array_equal(
+        loader.tracks_layer.data[:edit_idx],
+        original_tracks[:edit_idx],
+    )  # is everything before the deleted row identical?
+    np.testing.assert_array_equal(
+        loader.tracks_layer.data[edit_idx:],
+        original_tracks[edit_idx + 1 :],
+    )  # did everything survive after the deleted row and shifted
+    # down by exactly one index to fill the gap?
+
+
+@pytest.mark.parametrize(
+    "sequence", ["drag_delete_drag", "delete_drag_delete"]
+)
+def test_on_points_data_changed_consecutive_edits(
+    valid_poses_path_and_ds,
+    loaded_data_loader,
+    move_point,
+    remove_point,
+    sequence,
+):
+    """Test that interleaved drags and deletes keep tracks layer in sync.
+
+    Regression test for the Points and Tracks layers falling out of
+    sync after a mix of edit types in the same session. Each sequence
+    touches three distinct points, so row-index shifts caused by an
+    earlier deletion don't affect later lookups (both fixtures look
+    points up by frame/keypoint/individual, not raw row index).
+    """
+    filepath, ds = valid_poses_path_and_ds
+    loader = loaded_data_loader(filepath, ds)
+    n_original = len(loader.tracks_layer.data)
+
+    point_a = {"frame": 1, "keypoint": "centroid", "individual": "id_0"}
+    point_b = {"frame": 4, "keypoint": "left", "individual": "id_1"}
+    point_c = {"frame": 7, "keypoint": "right", "individual": "id_0"}
+
+    if sequence == "drag_delete_drag":
+        move_point(loader, **point_a, new_y=111, new_x=222)
+        remove_point(loader, **point_b)
+        move_point(loader, **point_c, new_y=333, new_x=444)
+        last_moved, new_y, new_x = point_c, 333, 444
+        n_expected = n_original - 1
+    else:
+        remove_point(loader, **point_a)
+        move_point(loader, **point_b, new_y=111, new_x=222)
+        remove_point(loader, **point_c)
+        last_moved, new_y, new_x = point_b, 111, 222
+        n_expected = n_original - 2
+
+    assert len(loader.points_layer.data) == n_expected
+    assert len(loader.tracks_layer.data) == n_expected
+
+    live_props = loader.points_layer.properties
+    idx = int(
+        np.flatnonzero(
+            (live_props["time"] == last_moved["frame"])
+            & (live_props["keypoint"] == last_moved["keypoint"])
+            & (live_props["individual"] == last_moved["individual"])
+        )[0]
+    )
+    np.testing.assert_array_equal(
+        loader.tracks_layer.data[idx, 1:],
+        [last_moved["frame"], new_y, new_x],
+    )
+
+
+def test_update_points_layers_editable_toggles_with_axis_order(
+    valid_poses_path_and_ds, loaded_data_loader
+):
+    """Test that ``editable`` follows whether frame is the sliced axis.
+
+    Rolling the displayed axes, or switching to a 3D view, means a
+    point drag could touch a different frame (see
+    ``frame_axis_is_sliced``), so the Points layer should
+    become non-editable; restoring the default order/2D view should
+    make it editable again.
+    """
+    filepath, ds = valid_poses_path_and_ds
+    loader = loaded_data_loader(filepath, ds)
+
+    assert loader.points_layer.editable
+
+    # Roll the axes so frame is no longer the sliced axis.
+    loader.viewer.dims.order = (1, 0, 2)
+    assert not loader.points_layer.editable
+
+    # Restore the default order.
+    loader.viewer.dims.order = (0, 1, 2)
+    assert loader.points_layer.editable
+
+    # Switch to a 3D view.
+    loader.viewer.dims.ndisplay = 3
+    assert not loader.points_layer.editable
+
+    # Back to the default 2D view.
+    loader.viewer.dims.ndisplay = 2
+    assert loader.points_layer.editable
 
 
 def test_on_points_data_changed_second_drag_extends_edited(
@@ -1056,7 +1335,7 @@ def test_on_points_data_changed_second_drag_extends_edited(
         mock_event.source = loader.points_layer
         mock_event.action = ActionType.CHANGED
         mock_event.data_indices = indices
-        loader._on_points_data_changed(mock_event)
+        on_points_data_changed(mock_event)
 
     # First drag: creates `edited` (the `else` branch), one point moved
     drag((0,))
@@ -1086,7 +1365,7 @@ def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
     requiring a fresh drag in this session.
     """
     ds = valid_poses_dataset.copy(deep=True)
-    ds.attrs["source_software"] = "movement (netCDF)"
+    ds.attrs["source_software"] = "movement"
     ds["edited"] = xr.full_like(ds["confidence"], False, dtype=bool)
     ds["edited"].loc[
         {"individual": "id_0", "keypoint": "centroid", "time": 0}
@@ -1097,7 +1376,7 @@ def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
 
     loader = DataLoader(make_napari_viewer_proxy())
     loader.file_path_edit.setText(str(file_path))
-    loader.source_software_combo.setCurrentText("movement (netCDF)")
+    loader.source_software_combo.setCurrentText("movement")
     loader._on_load_clicked()
 
     edited = loader.points_layer.properties["edited"]

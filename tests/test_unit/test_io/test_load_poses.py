@@ -1,9 +1,10 @@
 """Test suite for the load_poses module."""
 
+import warnings
+
 import numpy as np
 import pytest
 import xarray as xr
-from pytest import DATA_PATHS
 
 from movement.io import load_poses
 from movement.validators.datasets import ValidPosesInputs
@@ -35,7 +36,7 @@ def test_load_from_sleap_file_without_tracks(sleap_file_without_tracks):
     """
     ds_from_trackless = load_poses.from_sleap_file(sleap_file_without_tracks)
     ds_from_tracked = load_poses.from_sleap_file(
-        DATA_PATHS.get("SLEAP_single-mouse_EPM.analysis.h5")
+        pytest.DATA_PATHS.get("SLEAP_single-mouse_EPM.analysis.h5")
     )
     # Check if the "individual" coordinate matches
     # the assigned default "id_0"
@@ -67,8 +68,8 @@ def test_load_from_sleap_slp_file_or_h5_file_returns_same(slp_file, h5_file):
     """Test that loading pose tracks from SLEAP .slp and .h5 files
     return the same Dataset.
     """
-    slp_file_path = DATA_PATHS.get(slp_file)
-    h5_file_path = DATA_PATHS.get(h5_file)
+    slp_file_path = pytest.DATA_PATHS.get(slp_file)
+    h5_file_path = pytest.DATA_PATHS.get(h5_file)
     ds_from_slp = load_poses.from_sleap_file(slp_file_path)
     ds_from_h5 = load_poses.from_sleap_file(h5_file_path)
     xr.testing.assert_allclose(ds_from_h5, ds_from_slp)
@@ -86,7 +87,7 @@ def test_load_from_dlc_file(file_name, helpers):
     """Test that loading pose tracks from valid DLC files
     returns a proper Dataset.
     """
-    file_path = DATA_PATHS.get(file_name)
+    file_path = pytest.DATA_PATHS.get(file_name)
     ds = load_poses.from_dlc_file(file_path)
     expected_values = {
         **expected_values_poses,
@@ -122,8 +123,8 @@ def test_load_from_dlc_file_csv_or_h5_file_returns_same():
     """Test that loading pose tracks from DLC .csv and .h5 files
     return the same Dataset.
     """
-    csv_file_path = DATA_PATHS.get("DLC_single-wasp.predictions.csv")
-    h5_file_path = DATA_PATHS.get("DLC_single-wasp.predictions.h5")
+    csv_file_path = pytest.DATA_PATHS.get("DLC_single-wasp.predictions.csv")
+    h5_file_path = pytest.DATA_PATHS.get("DLC_single-wasp.predictions.h5")
     ds_from_csv = load_poses.from_dlc_file(csv_file_path)
     ds_from_h5 = load_poses.from_dlc_file(h5_file_path)
     xr.testing.assert_allclose(ds_from_h5, ds_from_csv)
@@ -145,7 +146,7 @@ def test_load_from_dlc_file_csv_or_h5_file_returns_same():
 def test_fps_and_time_coords(fps, expected_fps, expected_time_unit):
     """Test that time coordinates are set according to the provided fps."""
     ds = load_poses.from_sleap_file(
-        DATA_PATHS.get("SLEAP_three-mice_Aeon_proofread.analysis.h5"),
+        pytest.DATA_PATHS.get("SLEAP_three-mice_Aeon_proofread.analysis.h5"),
         fps=fps,
     )
     assert ds.time_unit == expected_time_unit
@@ -170,7 +171,7 @@ def test_load_from_lp_file(file_name, helpers):
     """Test that loading pose tracks from valid LightningPose (LP) files
     returns a proper Dataset.
     """
-    file_path = DATA_PATHS.get(file_name)
+    file_path = pytest.DATA_PATHS.get(file_name)
     ds = load_poses.from_lp_file(file_path)
     expected_values = {
         **expected_values_poses,
@@ -185,7 +186,7 @@ def test_load_from_lp_or_dlc_file_returns_same():
     using either the `from_lp_file` or `from_dlc_file` function
     returns the same Dataset (except for the source_software).
     """
-    file_path = DATA_PATHS.get("LP_mouse-face_AIND.predictions.csv")
+    file_path = pytest.DATA_PATHS.get("LP_mouse-face_AIND.predictions.csv")
     ds_drom_lp = load_poses.from_lp_file(file_path)
     ds_from_dlc = load_poses.from_dlc_file(file_path)
     xr.testing.assert_allclose(ds_from_dlc, ds_drom_lp)
@@ -197,28 +198,37 @@ def test_load_multi_individual_from_lp_file_raises():
     """Test that loading a multi-individual .csv file using the
     `from_lp_file` function raises a ValueError.
     """
-    file_path = DATA_PATHS.get("DLC_two-mice.predictions.csv")
+    file_path = pytest.DATA_PATHS.get("DLC_two-mice.predictions.csv")
     with pytest.raises(ValueError, match="only supports single-individual"):
         load_poses.from_lp_file(file_path)
 
 
+@pytest.mark.parametrize("with_frame_array", [True, False])
+@pytest.mark.parametrize("fps", [None, 30, 60.0])
 @pytest.mark.parametrize("source_software", [None, "SLEAP"])
-def test_from_numpy_valid(valid_poses_arrays, source_software, helpers):
+def test_from_numpy_valid(
+    valid_poses_arrays, with_frame_array, fps, source_software, helpers
+):
     """Test that loading pose tracks from a multi-animal numpy array
     with valid parameters returns a proper Dataset.
     """
     poses_arrays = valid_poses_arrays("multi_individual_array")
+    frame_array = (
+        np.arange(1200, 1210).reshape(-1, 1) if with_frame_array else None
+    )
     ds = load_poses.from_numpy(
         poses_arrays["position"],
         poses_arrays["confidence"],
         individual_names=["id_0", "id_1"],
         keypoint_names=["centroid", "left", "right"],
-        fps=None,
+        frame_array=frame_array,
+        fps=fps,
         source_software=source_software,
     )
     expected_values = {
         **expected_values_poses,
         "source_software": source_software,
+        "fps": fps,
     }
     helpers.assert_valid_dataset(ds, expected_values)
 
@@ -227,7 +237,7 @@ def test_load_from_anipose_file():
     """Test that loading pose tracks from an Anipose triangulation
     csv file returns the same Dataset.
     """
-    file_path = DATA_PATHS.get(
+    file_path = pytest.DATA_PATHS.get(
         "anipose_mouse-paw_anipose-paper.triangulation.csv"
     )
     ds = load_poses.from_anipose_file(file_path)
@@ -268,3 +278,221 @@ def test_load_from_nwb_file(input_type, kwargs, request):
     if input_type == "nwb_file":
         expected_attrs["source_file"] = nwb_file
     assert ds_from_file_path.attrs == expected_attrs
+
+
+def test_from_coco_file(coco_keypoint_results_file_valid):
+    """Test loading COCO keypoint results and expect a warning about
+    cross-frame track identities because image 10 has multiple detections.
+    """
+    with pytest.warns(UserWarning, match="cross-frame track identities"):
+        ds = load_poses.from_coco_file(coco_keypoint_results_file_valid)
+
+    expected = xr.Dataset(
+        {
+            "position": (
+                ("time", "space", "keypoint", "individual"),
+                np.array(
+                    [
+                        [
+                            [[10, 50], [30, 70]],
+                            [[20, 60], [40, 80]],
+                        ],
+                        [
+                            [[15, np.nan], [35, np.nan]],
+                            [[25, np.nan], [45, np.nan]],
+                        ],
+                    ],
+                    dtype=np.float32,
+                ),
+            ),
+            "confidence": (
+                ("time", "individual"),
+                np.array(
+                    [
+                        [0.9, 0.8],
+                        [0.7, np.nan],
+                    ],
+                    dtype=np.float32,
+                ),
+            ),
+        },
+        coords={
+            "time": [0, 10],
+            "space": ["x", "y"],
+            "keypoint": ["keypoint_0", "keypoint_1"],
+            "individual": ["id_0", "id_1"],
+        },
+    )
+
+    xr.testing.assert_allclose(ds, expected)
+
+
+# Decorator to suppress the COCO positional assignment warning
+ignore_coco_positional_warning = pytest.mark.filterwarnings(
+    "ignore:COCO results do not contain cross-frame:UserWarning"
+)
+
+
+@pytest.mark.parametrize(
+    "with_annotations, category_as_track, expected_keypoints, "
+    "expected_individuals, expected_position",
+    [
+        pytest.param(
+            False,
+            False,
+            ["keypoint_0", "keypoint_1"],
+            ["id_0", "id_1"],
+            [
+                [[50, 10], [70, 30]],
+                [[60, 20], [80, 40]],
+            ],
+            id="without-annotations-positional",
+            marks=ignore_coco_positional_warning,
+        ),
+        pytest.param(
+            False,
+            True,
+            ["keypoint_0", "keypoint_1"],
+            ["1", "2"],
+            [
+                [[10, 50], [30, 70]],
+                [[20, 60], [40, 80]],
+            ],
+            id="without-annotations-category-as-track",
+        ),
+        pytest.param(
+            True,
+            False,
+            ["nose", "left_eye"],
+            ["id_0", "id_1"],
+            [
+                [[50, 10], [70, 30]],
+                [[60, 20], [80, 40]],
+            ],
+            id="with-annotations-positional",
+            marks=ignore_coco_positional_warning,
+        ),
+        pytest.param(
+            True,
+            True,
+            ["nose", "left_eye"],
+            ["person", "cat"],
+            [
+                [[10, 50], [30, 70]],
+                [[20, 60], [40, 80]],
+            ],
+            id="with-annotations-category-as-track",
+        ),
+    ],
+)
+def test_from_coco_file_naming_and_order(
+    coco_keypoint_results_file_categories_out_of_order,
+    coco_keypoint_annotations_file_valid,
+    with_annotations,
+    category_as_track,
+    expected_keypoints,
+    expected_individuals,
+    expected_position,
+):
+    """Test keypoint and individual naming and ordering for COCO files."""
+    annotations_file = (
+        coco_keypoint_annotations_file_valid if with_annotations else None
+    )
+
+    ds = load_poses.from_coco_file(
+        coco_keypoint_results_file_categories_out_of_order,
+        annotations_file=annotations_file,
+        category_as_track=category_as_track,
+    )
+
+    assert list(ds.keypoint.values) == expected_keypoints
+    assert list(ds.individual.values) == expected_individuals
+
+    np.testing.assert_allclose(
+        ds.position.values[0],
+        np.asarray(expected_position, dtype=np.float32),
+        equal_nan=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "fps, use_frame_numbers_from_file, expected_time",
+    [
+        pytest.param(None, False, [0, 10], id="frames"),
+        pytest.param(None, True, [10, 20], id="frames-from-file"),
+        pytest.param(10, False, [0.0, 1.0], id="seconds"),
+        pytest.param(10, True, [1.0, 2.0], id="seconds-from-file"),
+    ],
+)
+def test_from_coco_file_time(
+    coco_keypoint_results_file_valid,
+    fps,
+    use_frame_numbers_from_file,
+    expected_time,
+):
+    """Test that image IDs are mapped to time coordinates."""
+    ds = load_poses.from_coco_file(
+        coco_keypoint_results_file_valid,
+        fps=fps,
+        use_frame_numbers_from_file=use_frame_numbers_from_file,
+        category_as_track=True,  # Avoid positional assignment warning
+    )
+    np.testing.assert_allclose(ds.time.values, expected_time)
+
+
+def test_from_coco_file_duplicate_category(
+    coco_keypoint_results_file_duplicate_category,
+    coco_keypoint_annotations_file_valid,
+):
+    """Test that duplicate category detections raise an error."""
+    with pytest.raises(ValueError, match="multiple detections"):
+        load_poses.from_coco_file(
+            coco_keypoint_results_file_duplicate_category,
+            annotations_file=coco_keypoint_annotations_file_valid,
+            category_as_track=True,
+        )
+
+
+@pytest.mark.parametrize(
+    "results_fixture, category_as_track, expect_warning",
+    [
+        pytest.param(
+            "coco_keypoint_results_file_categories_out_of_order",
+            False,
+            True,
+            id="positional-multiple-detections",
+        ),
+        pytest.param(
+            "coco_keypoint_results_file_categories_out_of_order",
+            True,
+            False,
+            id="category-as-track",
+        ),
+        pytest.param(
+            "coco_keypoint_results_file_single_detection",
+            False,
+            False,
+            id="positional-single-detection",
+        ),
+    ],
+)
+def test_from_coco_file_multiple_detections_warning(
+    request,
+    category_as_track,
+    expect_warning,
+    results_fixture,
+):
+    """Test warning when positional assignment has multiple detections
+    otherwise no warning should be raised.
+    """
+    results_file = request.getfixturevalue(results_fixture)
+    expected_context = (
+        pytest.warns(UserWarning, match="cross-frame track identities")
+        if expect_warning
+        else warnings.catch_warnings(action="error")
+    )  # Convert unexpected warnings to errors when not expecting a warning
+    with expected_context:
+        load_poses.from_coco_file(
+            results_file,
+            category_as_track=category_as_track,
+        )

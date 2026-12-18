@@ -29,19 +29,19 @@ def _safe_dict_field() -> Any:
 class NWBFileSaveConfig:
     """Configuration for saving ``movement poses`` dataset to NWBFile(s).
 
-    This class is used with :func:`movement.io.save_poses.to_nwb_file`
-    to add custom metadata to the NWBFile(s) created from a given
-    ``movement`` dataset.
+    This class is used with :func:`movement.io.save_poses.to_nwb_file_object`
+    to add custom metadata to the :class:`~pynwb.file.NWBFile` object(s)
+    created from a given ``movement`` dataset.
+
+    See Also
+    --------
+    movement.io.save_poses.to_nwb_file_object
+        Example usage of this class to save a ``movement`` dataset
+        to an :class:`~pynwb.file.NWBFile` object.
 
     References
     ----------
     .. [1] https://github.com/rly/ndx-pose
-
-    See Also
-    --------
-    movement.io.save_poses.to_nwb_file
-        Example usage of this class to save a ``movement`` dataset
-        to an NWB file.
 
     """
 
@@ -596,10 +596,11 @@ def _ds_to_pose_and_skeletons(
     ]
     skeletons = ndx_pose.Skeletons(skeletons=skeleton_list)
     # Group all PoseEstimationSeries into a PoseEstimation object
+    source_software = ds.attrs.get("source_software")
     description = (
-        f"Estimated positions of {', '.join(keypoints)} for "
-        f"{individual} using {ds.source_software}."
+        f"Estimated positions of {', '.join(keypoints)} for {individual}"
     )
+    description += f" using {source_software}." if source_software else "."
     pose_estimation = ndx_pose.PoseEstimation(
         pose_estimation_series=pose_estimation_series,
         skeleton=skeleton_list[-1],
@@ -608,7 +609,7 @@ def _ds_to_pose_and_skeletons(
             from_multi_individual,
             {
                 "description": description,
-                "source_software": ds.source_software,
+                "source_software": source_software,
             },
         ),
     )

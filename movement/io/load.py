@@ -14,12 +14,12 @@ from typing import (
     cast,
 )
 
-import attrs
 import pynwb
 import xarray as xr
+from attrs import field, fields, frozen, validators
 
 from movement.utils.logging import logger
-from movement.validators.files import ValidFile
+from movement.validators.files import ValidFile, ValidMovementNetCDF
 
 TInputFile = TypeVar("TInputFile", Path, str, pynwb.file.NWBFile)
 P = ParamSpec("P")
@@ -30,8 +30,15 @@ type SourceSoftware = Literal[
     "Anipose",
     "NWB",
     "VIA-tracks",
+    "COCO",
+    "movement",
 ]
 AMBIGUOUS_DLC_LP_SOURCE_SOFTWARE: Final = "DeepLabCut/LightningPose"
+# Source software whose frame rate is read or estimated from the file
+# itself, so a user-provided ``fps`` is ignored
+FPS_FROM_FILE_SOURCE_SOFTWARE: Final[frozenset[SourceSoftware]] = frozenset(
+    {"NWB", "movement"}
+)
 
 type InferredSourceSoftware = (
     SourceSoftware | Literal["DeepLabCut/LightningPose"]
@@ -79,31 +86,47 @@ class LoaderProtocol(Protocol):
         ...
 
 
-_LOADER_REGISTRY: dict[str, LoaderProtocol] = {}
-_LOADER_VALIDATORS_REGISTRY: dict[SourceSoftware, list[type[ValidFile]]] = {}
+@frozen
+class _LoaderEntry:
+    """Loader function and suffix-to-validator map for a source software."""
+
+    loader: LoaderProtocol = field(validator=validators.is_callable())
+    """Loader function for the source software."""
+
+    suffix_validator_map: dict[str, type[ValidFile]] = field(
+        factory=dict, kw_only=True
+    )
+    """Mapping of file suffixes to validator classes for the software."""
 
 
-def get_supported_source_software() -> dict[str, set[str]]:
-    """Return registered source software and supported file suffixes.
+_LOADER_REGISTRY: dict[SourceSoftware, _LoaderEntry] = {}
 
-    Returns a mapping of each registered source software name to the
-    set of file suffixes (extensions) it can load. This is useful for
-    downstream packages that depend on ``movement`` for I/O and want to
-    programmatically discover supported formats.
+
+def get_supported_source_software() -> dict[SourceSoftware, set[str]]:
+    """Return the supported source software and file suffixes for loading data.
+
+    Returns a mapping of each registered source software name (i.e. a
+    format ``movement`` can load data *from*) to the set of file suffixes
+    it supports for that format. This is useful for downstream packages
+    that depend on ``movement`` for I/O and want to programmatically
+    discover supported loading formats.
 
     Returns
     -------
-    dict[str, set[str]]
+    dict[SourceSoftware, set[str]]
         Mapping of source software names to sets of supported file
         suffixes (e.g. ``{".h5", ".csv"}``). Loaders registered
         without file validators will map to an empty set.
 
+    See Also
+    --------
+    movement.io.save.get_supported_target_software : Return the target
+        software names and file suffixes supported for *saving* data.
+
     """
     return {
-        sw: set().union(
-            *(validator_cls.suffixes for validator_cls in validators_list)
-        )
-        for sw, validators_list in _LOADER_VALIDATORS_REGISTRY.items()
+        sw: set(entry.suffix_validator_map)
+        for sw, entry in _LOADER_REGISTRY.items()
     }
 
 
@@ -147,24 +170,26 @@ def infer_source_software(
 
     # Try all registered validators and keep track of matching candidates
     candidates: list[SourceSoftware] = []
-
-    for source_sw, validators_list in _LOADER_VALIDATORS_REGISTRY.items():
-        suffix_map = _build_suffix_map(validators_list)
-        try:
-            # Temporarily disable the logger to avoid flooding the console
-            # with expected validation errors during candidate testing
-            logger.disable("movement")
-            _validate_file(
-                file_path,
-                suffix_map,
-                source_sw,
-                loader_kwargs=loader_kwargs,
-            )
-        except (OSError, TypeError, ValueError):
-            continue
-        finally:
-            logger.enable("movement")  # re-store logging
-        candidates.append(source_sw)
+    # Temporarily disable the logger to avoid flooding the console
+    # with expected validation errors during candidate testing
+    logger.disable("movement")
+    try:
+        for source_sw, entry in _LOADER_REGISTRY.items():
+            suffix_map = entry.suffix_validator_map
+            if file_path.suffix not in suffix_map:
+                continue
+            try:
+                _validate_file(
+                    file_path,
+                    suffix_map,
+                    source_sw,
+                    loader_kwargs=loader_kwargs,
+                )
+            except (OSError, TypeError, ValueError):
+                continue
+            candidates.append(source_sw)
+    finally:
+        logger.enable("movement")  # re-store logging
 
     # If exactly one candidate matches, return it.
     if len(candidates) == 1:
@@ -191,16 +216,31 @@ def _get_validator_kwargs(
     *,
     loader_kwargs: dict,
 ) -> dict:
-    """Extract the relevant kwargs for a given validator class."""
-    # Only extract fields that are used in the validator's __init__
+    """Extract the relevant kwargs for a given validator class.
+
+    Loader kwargs matching the validator's ``__init__`` fields are
+    forwarded to those fields. If the validator also has an
+    ``extra_kwargs`` field, all remaining loader kwargs are collected
+    into it as a dict. This allows loaders to pass ``**kwargs`` through
+    to validators that need them to call an underlying function (e.g.
+    :func:`xarray.open_dataset`).
+    """
     validator_fields = {
-        field.name for field in attrs.fields(validator_cls) if field.init
+        field.name for field in fields(validator_cls) if field.init
     }
-    return {
-        field_name: loader_kwargs[field_name]
-        for field_name in validator_fields
-        if field_name in loader_kwargs
+    named_fields = validator_fields - {"extra_kwargs"}
+    validator_kwargs = {
+        name: value
+        for name, value in loader_kwargs.items()
+        if name in named_fields
     }
+    if "extra_kwargs" in validator_fields:
+        validator_kwargs["extra_kwargs"] = {
+            name: value
+            for name, value in loader_kwargs.items()
+            if name not in named_fields
+        }
+    return validator_kwargs
 
 
 def _build_suffix_map(
@@ -319,7 +359,6 @@ def register_loader(
         and not isinstance(file_validators, list)
         else file_validators or []
     )
-    _LOADER_VALIDATORS_REGISTRY[source_software] = validators_list
     # Map suffixes to validator classes
     suffix_map = _build_suffix_map(validators_list)
 
@@ -328,7 +367,7 @@ def register_loader(
     ) -> Callable[Concatenate[TInputFile, P], xr.Dataset]:
         @wraps(loader_fn)
         def wrapper(file: TInputFile, *args, **kwargs) -> xr.Dataset:
-            if not validators_list:
+            if not suffix_map:
                 return loader_fn(file, *args, **kwargs)
 
             valid_file = _validate_file(
@@ -337,7 +376,9 @@ def register_loader(
             return loader_fn(valid_file, *args, **kwargs)  # type: ignore[arg-type]
 
         # Register the loader in the global registry
-        _LOADER_REGISTRY[source_software] = cast("LoaderProtocol", wrapper)
+        _LOADER_REGISTRY[source_software] = _LoaderEntry(
+            cast("LoaderProtocol", wrapper), suffix_validator_map=suffix_map
+        )
         return wrapper
 
     return decorator
@@ -349,19 +390,15 @@ def load_dataset(
     fps: float | None = None,
     **kwargs,
 ) -> xr.Dataset:
-    """Create a ``movement`` dataset from any supported third-party file.
+    """Create a ``movement`` dataset from any supported file format.
 
     Parameters
     ----------
     file
-        Path to the file containing predicted poses or tracked bounding boxes.
-        If ``source software`` is "NWB", this can also be a
+        Path to a file containing pose or bounding box tracks, in one of the
+        :ref:`supported formats <target-supported-formats>`.
+        If ``source_software`` is "NWB", this can also be a
         :class:`pynwb.file.NWBFile` object.
-        The file format must be among those supported by the
-        :mod:`movement.io.load_poses` or
-        :mod:`movement.io.load_bboxes` modules. Based on
-        the value of ``source_software``, the appropriate loading function
-        will be called.
     source_software
         The source software of the file. If set to ``"auto"`` (default),
         it is inferred from the file format via :func:`infer_source_software`.
@@ -370,12 +407,13 @@ def load_dataset(
     fps
         The number of frames per second in the video. If None (default),
         the ``time`` coordinates will be in frame numbers.
-        This argument is ignored when ``source_software`` is "NWB", as the
-        frame rate will be directly read or estimated from metadata in
-        the NWB file.
+        This argument is ignored when ``source_software`` is "NWB" or
+        "movement", as the frame rate will be directly read or estimated
+        from metadata in the file.
     **kwargs
-        Additional keyword arguments to pass to the software-specific
-        loading functions in modules listed under "See Also".
+        Additional keyword arguments passed to the format-specific loader
+        in :mod:`movement.io.load_poses` or :mod:`movement.io.load_bboxes`,
+        or to :func:`xarray.load_dataset` for ``movement`` netCDF files.
 
     Returns
     -------
@@ -383,11 +421,10 @@ def load_dataset(
         ``movement`` dataset containing the pose or bounding box tracks,
         confidence scores, and associated metadata.
 
-
     See Also
     --------
-    movement.io.load_poses
-    movement.io.load_bboxes
+    load_multiview_dataset : Load and merge data from multiple views.
+    movement.io.save.save_dataset : Save a ``movement`` dataset to a file.
 
     Examples
     --------
@@ -401,26 +438,31 @@ def load_dataset(
         source_software = infer_source_software(file, **kwargs)
 
     if source_software == AMBIGUOUS_DLC_LP_SOURCE_SOFTWARE:
-        ds = _LOADER_REGISTRY["DeepLabCut"](file, fps, **kwargs)
+        ds = _LOADER_REGISTRY["DeepLabCut"].loader(file, fps, **kwargs)
         ds.attrs["source_software"] = AMBIGUOUS_DLC_LP_SOURCE_SOFTWARE
         return ds
 
     if source_software not in _LOADER_REGISTRY:
+        supported = ", ".join(_LOADER_REGISTRY)
         raise logger.error(
-            ValueError(f"Unsupported source software: {source_software}")
+            ValueError(
+                f"Unsupported source_software: '{source_software}'. "
+                f"Supported values are: {supported}."
+            )
         )
-    if source_software == "NWB":
+
+    if source_software in FPS_FROM_FILE_SOURCE_SOFTWARE:
         if fps is not None:
             warnings.warn(
-                "The fps argument is ignored when loading from an NWB file. "
-                "The frame rate will be directly read or estimated from "
-                "metadata in the file.",
+                "The fps argument is ignored when loading from an NWB or "
+                "movement netCDF file. The frame rate will be directly read "
+                "or estimated from metadata in the file.",
                 UserWarning,
                 stacklevel=2,
             )
-        return _LOADER_REGISTRY[source_software](file, **kwargs)
+        return _LOADER_REGISTRY[source_software].loader(file, **kwargs)
 
-    return _LOADER_REGISTRY[source_software](file, fps, **kwargs)
+    return _LOADER_REGISTRY[source_software].loader(file, fps, **kwargs)
 
 
 def load_multiview_dataset(
@@ -443,12 +485,13 @@ def load_multiview_dataset(
     fps
         The number of frames per second in the video. If None (default),
         the ``time`` coordinates will be in frame numbers.
-        This argument is ignored when ``source_software`` is "NWB", as the
-        frame rate will be directly read or estimated from metadata in
-        the NWB file.
+        This argument is ignored when ``source_software`` is "NWB" or
+        "movement", as the frame rate will be directly read or estimated from
+        metadata in the file.
     **kwargs
-        Additional keyword arguments to pass to the software-specific
-        loading functions in modules listed under "See Also".
+        Additional keyword arguments passed to the format-specific loader
+        in :mod:`movement.io.load_poses` or :mod:`movement.io.load_bboxes`,
+        or to :func:`xarray.load_dataset` for ``movement`` netCDF files.
 
     Returns
     -------
@@ -456,20 +499,19 @@ def load_multiview_dataset(
         ``movement`` dataset containing data concatenated along a new
         ``view`` dimension.
 
+    See Also
+    --------
+    load_dataset : Load data from a single file.
+
     Notes
     -----
     The attributes of the resulting dataset will be taken from the first
-    dataset specified in ``file_path_dict``. This is the default
+    dataset specified in ``file_dict``. This is the default
     behaviour of :func:`xarray.concat` used under the hood.
 
     All input views must share identical ``time`` coordinates. If they
     do not, :func:`xarray.concat` raises a :class:`ValueError` naming
     the offending dimension. This is enforced via ``join="exact"``.
-
-    See Also
-    --------
-    movement.io.load_poses
-    movement.io.load_bboxes
 
     """
     views_list = list(file_dict.keys())
@@ -481,62 +523,25 @@ def load_multiview_dataset(
     return xr.concat(dataset_list, dim=new_coord_views, join="exact")
 
 
-def rename_legacy_dimensions(ds: xr.Dataset) -> xr.Dataset:
-    """Rename deprecated plural dimension names to singular form.
-
-    Datasets created with ``movement`` versions prior to 0.17.0 used plural
-    dimension names (``"keypoints"``, ``"individuals"``). This function
-    renames them to the current singular convention (``"keypoint"``,
-    ``"individual"``).
-
-    If no legacy dimensions are found, the dataset is returned unchanged.
-
-    .. deprecated:: 0.17.0
-        This function is deprecated and will be removed in a future
-        release. It is a temporary migration helper for datasets created
-        with ``movement`` versions prior to 0.17.0.
+@register_loader("movement", file_validators=[ValidMovementNetCDF])
+def _from_netcdf_file(file: str | Path, **kwargs) -> xr.Dataset:
+    """Load a ``movement`` dataset from a movement netCDF (.nc) file.
 
     Parameters
     ----------
-    ds
-        A dataset containing legacy plural dimension names.
+    file
+        Path to the netCDF file containing the ``movement`` dataset.
+    **kwargs
+        Additional keyword arguments passed to :func:`xarray.load_dataset`.
 
     Returns
     -------
     xarray.Dataset
-        Dataset with dimension names updated to singular form.
-
-    Examples
-    --------
-    Load a dataset created with ``movement`` < 0.17.0 and
-    rename its dimensions to the current convention:
-
-    >>> import xarray as xr
-    >>> from movement.io.load import rename_legacy_dimensions
-    >>> ds = xr.open_dataset("old_dataset.nc")
-    >>> ds = rename_legacy_dimensions(ds)
-    >>> ds.to_netcdf("new_dataset.nc")
-
+        ``movement`` dataset containing pose tracks or bounding box tracks,
+        confidence scores, and associated metadata.
     """
-    warnings.warn(
-        "`rename_legacy_dimensions` is deprecated and will be removed in "
-        "a future release. It is a temporary migration helper for "
-        "datasets created with `movement` versions prior to 0.17.0.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    legacy_dim_rename = {
-        "keypoints": "keypoint",
-        "individuals": "individual",
-    }
-    rename_map = {
-        old: new for old, new in legacy_dim_rename.items() if old in ds.dims
-    }
-    if rename_map:
-        logger.info(
-            "Renamed deprecated plural dimension names "
-            f"{list(rename_map.keys())} to singular form: "
-            f"{list(rename_map.values())}"
-        )
-        ds = ds.rename(rename_map)
+    valid_file = cast("ValidMovementNetCDF", file)
+    file_path = valid_file.file
+    ds = xr.load_dataset(file_path, **kwargs)
+    logger.info(f"Loaded dataset from {file_path}:\n{ds}")
     return ds

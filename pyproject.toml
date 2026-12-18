@@ -33,7 +33,6 @@ dependencies = [
   "pynwb",
   "ndx-pose>=0.2.1",
   "jsonschema",
-  "orjson",
   "typer>=0.9.0"
 ]
 
@@ -66,7 +65,7 @@ dev = [
   "pytest",
   "pytest-cov",
   "pytest-mock",
-  "pytest-benchmark",
+  "pytest-benchmark>=5.3.1",
   "coverage",
   "tox",
   "mypy",
@@ -94,7 +93,7 @@ docs = [
   "pydata-sphinx-theme",
   "sphinx",
   "sphinx-autodoc-typehints>=3.10.4",
-  "sphinx-design",
+  "sphinx-design>=0.8",
   "sphinx-gallery",
   "sphinx-notfound-page",
   "sphinx-sitemap",
@@ -160,10 +159,8 @@ fix = true
 
 [tool.ruff.lint]
 # See https://docs.astral.sh/ruff/rules/
-ignore = [
-  "D203", # one blank line before class
-  "D213", # multi-line-summary second line
-]
+preview = true
+explicit-preview-rules = true
 select = [
   "E",      # pycodestyle errors
   "F",      # Pyflakes
@@ -175,6 +172,7 @@ select = [
   "C90",    # McCabe complexity
   "D",      # pydocstyle
   "NPY201", # checks for syntax that was deprecated in numpy2.0
+  "D420",   # incorrect docstring section order (preview rule)
 ]
 per-file-ignores = { "tests/*" = [
   "D100", # missing docstring in public module
@@ -184,9 +182,11 @@ per-file-ignores = { "tests/*" = [
   "B018", # Found useless expression
   "D103", # Missing docstring in public function
   "D400", # first line should end with a period.
-  "D415", # first line should end with a period, question mark...
   "D205", # missing blank line between summary and description
 ] }
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
 
 [tool.ruff.format]
 docstring-code-format = true # Also format code in docstrings
@@ -196,30 +196,26 @@ skip = '.git,.tox,*.svg,docs/source/community/people.md'
 check-hidden = true
 
 [tool.tox]
-legacy_tox_ini = """
-[tox]
-requires =
-    tox>=4
-    tox-gh-actions
-envlist = py{312,313,314}
-isolated_build = True
+requires = ["tox>=4", "tox-gh-actions"]
+env_list = ["py312", "py313", "py314"]
 
-[gh-actions]
-python =
+[tool.tox.gh-actions]
+python = """
     3.12: py312
     3.13: py313
     3.14: py314
-
-[testenv]
-passenv =
-    CI
-    GITHUB_ACTIONS
-    DISPLAY
-    XAUTHORITY
-    NUMPY_EXPERIMENTAL_ARRAY_FUNCTION
-    PYVISTA_OFF_SCREEN
-dependency_groups =
-    dev
-commands =
-    pytest -v --color=yes --cov=movement --cov-report=xml
 """
+
+[tool.tox.env_run_base]
+pass_env = [
+    "CI",
+    "GITHUB_ACTIONS",
+    "DISPLAY",
+    "XAUTHORITY",
+    "NUMPY_EXPERIMENTAL_ARRAY_FUNCTION",
+    "PYVISTA_OFF_SCREEN",
+]
+dependency_groups = ["dev"]
+commands = [
+    ["pytest", "-v", "--color=yes", "--cov=movement", "--cov-report=xml", "-m", "", "--benchmark-disable"],
+]

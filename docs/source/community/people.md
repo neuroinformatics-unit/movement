@@ -2,19 +2,25 @@
 # People
 
 ## Leadership
-`movement` is led by the [Neuroinformatics Unit](https://neuroinformatics.dev/) at the
+`movement` is currently led by the [Neuroinformatics Unit](https://neuroinformatics.dev/) at the
 [Sainsbury Wellcome Centre](https://www.sainsburywellcome.org/web/) by [Niko Sirmpilatze](https://github.com/niksirbi) and
 [Adam Tyson](https://github.com/adamltyson).
-The current active core development team is composed of:
-- [Niko Sirmpilatze](https://github.com/niksirbi)
-- [Chang Huan Lo](https://github.com/lochhh)
-- [Sofía Miñano](https://github.com/sfmig)
+See [Governance](target-governance) for what the roles below mean and how to take them on.
+
+The `movement` development team currently consists of:
+
+| Name | Role |
+| --- | --- |
+| [Niko Sirmpilatze](https://github.com/niksirbi) | Maintainer |
+| [Chang Huan Lo](https://github.com/lochhh) | Maintainer |
+| [Sofía Miñano](https://github.com/sfmig) | Maintainer |
+| [Anna Teruel-Sanchis](https://github.com/anna-teruel) | Team member |
 
 ## Collaborations
 We are eager to explore collaboration opportunities with research labs and research software engineering teams.
 Our current and past collaborators include:
 - [Keshavarzi Laboratory](https://www.keshavarzilab.com/) at the University of Cambridge
-- [UCL Advanced Research Computing Centre](https://www.ucl.ac.uk/advanced-research-computing/advanced-research-computing-centre)
+- [UCL Advanced Research Computing Centre](https://www.ucl.ac.uk/research-innovation/advanced-research-computing)
 
 (target-contributors)=
 ## Contributors
@@ -56,21 +62,28 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
-                <a href="https://github.com/willGraham01">
-                    <img src="https://avatars.githubusercontent.com/u/32364977?v=4" width="100;" alt="willGraham01"/>
-                    <br />
-                    <sub><b>Will Graham</b></sub>
-                </a>
-            </td>
-            <td align="center">
                 <a href="https://github.com/anna-teruel">
                     <img src="https://avatars.githubusercontent.com/u/78961609?v=4" width="100;" alt="anna-teruel"/>
                     <br />
                     <sub><b>Anna Teruel</b></sub>
                 </a>
             </td>
+            <td align="center">
+                <a href="https://github.com/willGraham01">
+                    <img src="https://avatars.githubusercontent.com/u/32364977?v=4" width="100;" alt="willGraham01"/>
+                    <br />
+                    <sub><b>Will Graham</b></sub>
+                </a>
+            </td>
 		</tr>
 		<tr>
+            <td align="center">
+                <a href="https://github.com/ishan372or">
+                    <img src="https://avatars.githubusercontent.com/u/181570708?v=4" width="100;" alt="ishan372or"/>
+                    <br />
+                    <sub><b>ishan372or</b></sub>
+                </a>
+            </td>
             <td align="center">
                 <a href="https://github.com/stellaprins">
                     <img src="https://avatars.githubusercontent.com/u/30465823?v=4" width="100;" alt="stellaprins"/>
@@ -83,13 +96,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <img src="https://avatars.githubusercontent.com/u/169586650?v=4" width="100;" alt="Tushar7012"/>
                     <br />
                     <sub><b>Tushar Das</b></sub>
-                </a>
-            </td>
-            <td align="center">
-                <a href="https://github.com/ishan372or">
-                    <img src="https://avatars.githubusercontent.com/u/181570708?v=4" width="100;" alt="ishan372or"/>
-                    <br />
-                    <sub><b>ishan372or</b></sub>
                 </a>
             </td>
             <td align="center">
@@ -123,6 +129,13 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/SahilKumar75">
+                    <img src="https://avatars.githubusercontent.com/u/60318530?v=4" width="100;" alt="SahilKumar75"/>
+                    <br />
+                    <sub><b>Sahil Kumar Singh</b></sub>
+                </a>
+            </td>
+            <td align="center">
                 <a href="https://github.com/AlgoFoe">
                     <img src="https://avatars.githubusercontent.com/u/88921846?v=4" width="100;" alt="AlgoFoe"/>
                     <br />
@@ -150,6 +163,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>carlocastoldi</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/animeshsasan">
                     <img src="https://avatars.githubusercontent.com/u/40558191?v=4" width="100;" alt="animeshsasan"/>
@@ -157,13 +172,25 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>animeshsasan</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/vtushar06">
                     <img src="https://avatars.githubusercontent.com/u/180023952?v=4" width="100;" alt="vtushar06"/>
                     <br />
                     <sub><b>Tushar-Verma</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/SajalDevX">
+                    <img src="https://avatars.githubusercontent.com/u/172371422?v=4" width="100;" alt="SajalDevX"/>
+                    <br />
+                    <sub><b>Sajal Kumar Jana</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/reyyishreyas">
+                    <img src="https://avatars.githubusercontent.com/u/89481402?v=4" width="100;" alt="reyyishreyas"/>
+                    <br />
+                    <sub><b>REYYI SHREYAS</b></sub>
                 </a>
             </td>
             <td align="center">
@@ -174,6 +201,15 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/IgorTatarnikov">
+                    <img src="https://avatars.githubusercontent.com/u/61896994?v=4" width="100;" alt="IgorTatarnikov"/>
+                    <br />
+                    <sub><b>Igor Tatarnikov</b></sub>
+                </a>
+            </td>
+		</tr>
+		<tr>
+            <td align="center">
                 <a href="https://github.com/Edu92337">
                     <img src="https://avatars.githubusercontent.com/u/24757545?v=4" width="100;" alt="Edu92337"/>
                     <br />
@@ -181,15 +217,29 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
-                <a href="https://github.com/roaldarbol">
-                    <img src="https://avatars.githubusercontent.com/u/25629697?v=4" width="100;" alt="roaldarbol"/>
+                <a href="https://github.com/dhruv1955">
+                    <img src="https://avatars.githubusercontent.com/u/177390794?v=4" width="100;" alt="dhruv1955"/>
                     <br />
-                    <sub><b>Mikkel Roald-Arbøl</b></sub>
+                    <sub><b>Dhruv yadav</b></sub>
                 </a>
             </td>
             <td align="center">
-                <a href="https://github.com/M0hammed-Reda">
-                    <img src="https://avatars.githubusercontent.com/u/174648255?v=4" width="100;" alt="M0hammed-Reda"/>
+                <a href="https://github.com/NoiceHax">
+                    <img src="https://avatars.githubusercontent.com/u/95340276?v=4" width="100;" alt="NoiceHax"/>
+                    <br />
+                    <sub><b>Chandan P</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/aliviahossain">
+                    <img src="https://avatars.githubusercontent.com/u/211632522?v=4" width="100;" alt="aliviahossain"/>
+                    <br />
+                    <sub><b>Alivia Hossain</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/mo-redaa">
+                    <img src="https://avatars.githubusercontent.com/u/174648255?v=4" width="100;" alt="mo-redaa"/>
                     <br />
                     <sub><b>Mohamed Reda</b></sub>
                 </a>
@@ -208,6 +258,13 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <img src="https://avatars.githubusercontent.com/u/183902662?v=4" width="100;" alt="PP1703"/>
                     <br />
                     <sub><b>Pratham P</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/Sarthak-Shreshtha01">
+                    <img src="https://avatars.githubusercontent.com/u/78229815?v=4" width="100;" alt="Sarthak-Shreshtha01"/>
+                    <br />
+                    <sub><b>Sarthak Shreshtha</b></sub>
                 </a>
             </td>
             <td align="center">
@@ -238,6 +295,15 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Yaroslav Halchenko</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
+            <td align="center">
+                <a href="https://github.com/devanshc777">
+                    <img src="https://avatars.githubusercontent.com/u/124182405?v=4" width="100;" alt="devanshc777"/>
+                    <br />
+                    <sub><b>Zap777</b></sub>
+                </a>
+            </td>
             <td align="center">
                 <a href="https://github.com/angkul07">
                     <img src="https://avatars.githubusercontent.com/u/129066458?v=4" width="100;" alt="angkul07"/>
@@ -245,8 +311,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>angkul</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/bhanushaliparthhitesh">
                     <img src="https://avatars.githubusercontent.com/u/224357980?v=4" width="100;" alt="bhanushaliparthhitesh"/>
@@ -275,6 +339,15 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>yvonne0006</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
+            <td align="center">
+                <a href="https://github.com/roaldarbol">
+                    <img src="https://avatars.githubusercontent.com/u/25629697?v=4" width="100;" alt="roaldarbol"/>
+                    <br />
+                    <sub><b>Mikkel Roald-Arbøl</b></sub>
+                </a>
+            </td>
             <td align="center">
                 <a href="https://github.com/Lauraschwarz">
                     <img src="https://avatars.githubusercontent.com/u/104347948?v=4" width="100;" alt="Lauraschwarz"/>
@@ -289,8 +362,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Laura Porta</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/LakshmiSowmya04">
                     <img src="https://avatars.githubusercontent.com/u/112118575?v=4" width="100;" alt="LakshmiSowmya04"/>
@@ -312,13 +383,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Kasra-Shirvanian</b></sub>
                 </a>
             </td>
-            <td align="center">
-                <a href="https://github.com/IgorTatarnikov">
-                    <img src="https://avatars.githubusercontent.com/u/61896994?v=4" width="100;" alt="IgorTatarnikov"/>
-                    <br />
-                    <sub><b>Igor Tatarnikov</b></sub>
-                </a>
-            </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/HarshdipSaha">
                     <img src="https://avatars.githubusercontent.com/u/141698575?v=4" width="100;" alt="HarshdipSaha"/>
@@ -333,8 +399,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Harsh Bhanushali </b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/PolarBean">
                     <img src="https://avatars.githubusercontent.com/u/38996929?v=4" width="100;" alt="PolarBean"/>
@@ -350,13 +414,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
-                <a href="https://github.com/dhruv1955">
-                    <img src="https://avatars.githubusercontent.com/u/177390794?v=4" width="100;" alt="dhruv1955"/>
-                    <br />
-                    <sub><b>Dhruv yadav</b></sub>
-                </a>
-            </td>
-            <td align="center">
                 <a href="https://github.com/DPWebster">
                     <img src="https://avatars.githubusercontent.com/u/185731034?v=4" width="100;" alt="DPWebster"/>
                     <br />
@@ -368,6 +425,15 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <img src="https://avatars.githubusercontent.com/u/204997762?v=4" width="100;" alt="CeliaLrt"/>
                     <br />
                     <sub><b>CeliaLrt</b></sub>
+                </a>
+            </td>
+		</tr>
+		<tr>
+            <td align="center">
+                <a href="https://github.com/Aniketsy">
+                    <img src="https://avatars.githubusercontent.com/u/148300120?v=4" width="100;" alt="Aniketsy"/>
+                    <br />
+                    <sub><b>Aniket</b></sub>
                 </a>
             </td>
 		</tr>

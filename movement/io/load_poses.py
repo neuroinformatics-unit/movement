@@ -1,5 +1,6 @@
 """Load pose tracking data from various frameworks into ``movement``."""
 
+import warnings
 from pathlib import Path
 from typing import Literal, cast
 
@@ -16,6 +17,7 @@ from movement.utils.logging import logger
 from movement.validators.datasets import ValidPosesInputs
 from movement.validators.files import (
     ValidAniposeCSV,
+    ValidCOCOKeypointResults,
     ValidDeepLabCutCSV,
     ValidDeepLabCutH5,
     ValidFile,
@@ -30,6 +32,7 @@ def from_numpy(
     confidence_array: np.ndarray | None = None,
     individual_names: list[str] | None = None,
     keypoint_names: list[str] | None = None,
+    frame_array: np.ndarray | None = None,
     fps: float | None = None,
     source_software: str | None = None,
 ) -> xr.Dataset:
@@ -43,8 +46,9 @@ def from_numpy(
         :class:`xarray.DataArray` object named "position".
     confidence_array
         Array of shape (n_frames, n_keypoints, n_individuals) containing
-        the point-wise confidence scores. It will be converted to a
-        :class:`xarray.DataArray` object named "confidence".
+        point-wise confidence scores, or of shape (n_frames, n_individuals)
+        containing individual-wise confidence scores. It will be converted
+        to a :class:`xarray.DataArray` object named "confidence".
         If None (default), the scores will be set to an array of NaNs.
     individual_names
         List of unique names for the individuals in the video. If None
@@ -53,6 +57,11 @@ def from_numpy(
         List of unique names for the keypoints in the skeleton. If None
         (default), the keypoints will be named "keypoint_0", "keypoint_1",
         etc.
+    frame_array
+        Array containing the frame numbers corresponding to the data.
+        It must be a column vector of shape (n_frames, 1) and values
+        must be monotonically increasing. If None (default), frame
+        numbers are assigned as consecutive 0-based integers.
     fps
         Frames per second of the video. Defaults to None, in which case
         the time coordinates will be in frame numbers.
@@ -68,19 +77,55 @@ def from_numpy(
 
     Examples
     --------
-    Create random position data for two individuals, ``Alice`` and ``Bob``,
-    with three keypoints each: ``snout``, ``centre``, and ``tail_base``.
-    These are tracked in 2D space over 100 frames, at 30 fps.
-    The confidence scores are set to 1 for all points.
+    Create random position data for two individuals with three keypoints
+    each, tracked in 2D space for 100 frames. As confidence scores are omitted,
+    they default to NaN, and individuals/keypoints are auto-named
+    ("id_0", "id_1", ... and "keypoint_0", "keypoint_1", ...). Time
+    coordinates default to consecutive 0-based frame numbers.
 
     >>> import numpy as np
     >>> from movement.io import load_poses
     >>> rng = np.random.default_rng(seed=42)
     >>> ds = load_poses.from_numpy(
     ...     position_array=rng.random((100, 2, 3, 2)),
+    ... )
+
+    Create a dataset with the same data as above, but name the individuals
+    ``Alice`` and ``Bob``, the keypoints ``snout``, ``centre``, and
+    ``tail_base``, and set all confidence scores to 1.
+
+    >>> ds = load_poses.from_numpy(
+    ...     position_array=rng.random((100, 2, 3, 2)),
     ...     confidence_array=np.ones((100, 3, 2)),
     ...     individual_names=["Alice", "Bob"],
     ...     keypoint_names=["snout", "centre", "tail_base"],
+    ... )
+
+    Create a dataset with the same data as above, but specify that the
+    100 frames are numbered from the start frame 1200 to the end frame
+    1299, instead of defaulting to 0-based frame numbers.
+
+    >>> ds = load_poses.from_numpy(
+    ...     position_array=rng.random((100, 2, 3, 2)),
+    ...     confidence_array=np.ones((100, 3, 2)),
+    ...     individual_names=["Alice", "Bob"],
+    ...     keypoint_names=["snout", "centre", "tail_base"],
+    ...     frame_array=np.arange(1200, 1300).reshape(-1, 1),
+    ... )
+
+    Create a dataset with the same data as above, but with the time
+    coordinates in seconds. We use a video sampling rate of 30 fps. The time
+    coordinates in the resulting dataset will indicate the elapsed time from
+    the capture of the 0th frame. So for the frames 1200, 1201, 1202, ...
+    1299 the corresponding time coordinates in seconds will be
+    40.0, 40.033..., 40.067..., ... 43.3 s.
+
+    >>> ds = load_poses.from_numpy(
+    ...     position_array=rng.random((100, 2, 3, 2)),
+    ...     confidence_array=np.ones((100, 3, 2)),
+    ...     individual_names=["Alice", "Bob"],
+    ...     keypoint_names=["snout", "centre", "tail_base"],
+    ...     frame_array=np.arange(1200, 1300).reshape(-1, 1),
     ...     fps=30,
     ... )
 
@@ -90,6 +135,7 @@ def from_numpy(
         confidence_array=confidence_array,
         individual_names=individual_names,
         keypoint_names=keypoint_names,
+        frame_array=frame_array,
         fps=fps,
         source_software=source_software,
     )
@@ -122,6 +168,10 @@ def from_dlc_style_df(
         ``movement`` dataset containing the pose tracks, confidence scores,
         and associated metadata.
 
+    See Also
+    --------
+    movement.io.load_poses.from_dlc_file
+
     Notes
     -----
     The DataFrame must have a multi-index column with the following levels:
@@ -138,27 +188,23 @@ def from_dlc_style_df(
 
     The row index corresponds to the frame number.
 
-    See Also
-    --------
-    movement.io.load_poses.from_dlc_file
-
     """
     # Read names of individuals and keypoints from the DataFrame
-    if "individuals" in df.columns.names:
-        individual_names = (
-            df.columns.get_level_values("individuals").unique().to_list()
-        )
-    else:
-        individual_names = ["individual_0"]
+    individual_names = (
+        df.columns.get_level_values("individuals").unique().to_list()
+        if "individuals" in df.columns.names
+        else None
+    )
     keypoint_names = (
         df.columns.get_level_values("bodyparts").unique().to_list()
     )
     # Extract position (and confidence if present)
     coord_names = df.columns.get_level_values("coords").unique().to_list()
     n_coords = len(coord_names)
+    n_individuals = len(individual_names) if individual_names else 1
     tracks = (
         df.to_numpy()
-        .reshape((-1, len(individual_names), len(keypoint_names), n_coords))
+        .reshape((-1, n_individuals, len(keypoint_names), n_coords))
         .transpose(0, 3, 2, 1)
     )
     if "likelihood" in coord_names:  # Coords: ['x', 'y', 'likelihood']
@@ -210,11 +256,19 @@ def from_sleap_file(file: str | Path, fps: float | None = None) -> xr.Dataset:
     "Export Analysis HDF5…" from the "File" menu) [1]_. This is the
     preferred format for loading pose tracks from SLEAP into *movement*.
 
+    When loading an analysis file, ``point_scores`` are loaded as point-wise
+    ``confidence``, with dimensions ``(time, keypoint, individual)``, if
+    present. Otherwise, ``instance_scores`` are loaded as individual-wise
+    ``confidence``, with dimensions ``(time, individual)``. If neither is
+    available, the confidence scores are set to NaN.
+
     You can also directly load the .slp file. However, if the file contains
     multiple videos, only the pose tracks from the first video will be loaded.
     If the file contains a mix of user-labelled and predicted instances, user
     labels are prioritised over predicted instances to mirror SLEAP's approach
-    when exporting .h5 analysis files [2]_.
+    when exporting .h5 analysis files [2]_. Only point scores are loaded, as
+    point-wise ``confidence``; user-labelled instances have no scores, so
+    their confidence scores are set to NaN.
 
     *movement* expects the tracks to be assigned and proofread before loading
     them, meaning each track is interpreted as a single individual. If
@@ -313,11 +367,6 @@ def from_dlc_file(file: str | Path, fps: float | None = None) -> xr.Dataset:
     --------
     movement.io.load_poses.from_dlc_style_df
 
-    Examples
-    --------
-    >>> from movement.io import load_poses
-    >>> ds = load_poses.from_dlc_file("path/to/file.h5", fps=30)
-
     Notes
     -----
     In ``movement``, pose data can only be loaded if all individuals have
@@ -327,12 +376,249 @@ def from_dlc_file(file: str | Path, fps: float | None = None) -> xr.Dataset:
     <https://deeplabcut.github.io/DeepLabCut/docs/quick-start/tutorial_maDLC.html>`_),
     this feature is not currently supported in ``movement``.
 
+    Examples
+    --------
+    >>> from movement.io import load_poses
+    >>> ds = load_poses.from_dlc_file("path/to/file.h5", fps=30)
+
     """
     return _ds_from_lp_or_dlc_file(
         valid_file=cast("ValidFile", file),
         source_software="DeepLabCut",
         fps=fps,
     )
+
+
+def _coco_individuals_from_categories(
+    frame_idx: np.ndarray,
+    category_ids: np.ndarray,
+    category_names: dict[int, str] | None,
+) -> tuple[np.ndarray, list[str]]:
+    """Use each COCO category as one individual across frames.
+
+    Only categories present in the results become individuals.
+    Returns the individual index of each detection and the individual
+    names, in sorted category ID order.
+    """
+    track_ids = np.unique(category_ids)
+    # Index of each detection's category_id in track_ids
+    individual_idx = np.searchsorted(track_ids, category_ids)
+    # Encode each (frame, individual) slot as a single integer
+    # (its flat index in an n_frames x n_individuals grid) for
+    # checking duplicates (i.e. same individual detected multiple
+    # times in a frame).
+    pairs = frame_idx * len(track_ids) + individual_idx
+    if len(np.unique(pairs)) < len(pairs):
+        raise logger.error(
+            ValueError(
+                "COCO results contain multiple detections of the same "
+                "category_id in the same image_id. Set "
+                "category_as_track=False if categories do not "
+                "identify individuals."
+            )
+        )
+    individual_names = [
+        category_names[track_id]
+        if category_names is not None
+        else str(track_id)
+        for track_id in track_ids
+    ]
+    return individual_idx, individual_names
+
+
+def _coco_individuals_by_position(frame_idx: np.ndarray) -> np.ndarray:
+    """Assign COCO detections to individuals by order within each frame.
+
+    Returns the individual index of each detection: the 1st detection
+    of a frame (in file order) is individual 0, the 2nd is individual 1,
+    etc.
+    """
+    individual_idx = (
+        pd.Series(frame_idx).groupby(frame_idx).cumcount().to_numpy()
+    )
+    if individual_idx.max() > 0:
+        warnings.warn(
+            "COCO results do not contain cross-frame track identities. "
+            "Individuals are assigned positionally within each frame, "
+            "so identity is not guaranteed to remain stable across frames.",
+            stacklevel=2,
+        )
+    return individual_idx
+
+
+@register_loader("COCO", file_validators=[ValidCOCOKeypointResults])
+def from_coco_file(
+    file: str | Path,
+    fps: float | None = None,
+    *,
+    annotations_file: str | Path | None = None,
+    category_as_track: bool = False,
+    use_frame_numbers_from_file: bool = False,
+) -> xr.Dataset:
+    """Create a ``movement`` poses dataset from a COCO keypoint results file.
+
+    Parameters
+    ----------
+    file
+        Path to the COCO keypoint detection
+        `results <https://cocodataset.org/#format-results>`__ JSON file.
+    fps
+        Frames per second. If None (default), ``time`` coordinates are frame
+        numbers.
+    annotations_file
+        Optional path to a COCO
+        `annotations <https://cocodataset.org/#format-data>`__ JSON file,
+        used for keypoint and individual names (see Notes).
+    category_as_track
+        If True, treat each ``category_id`` as one individual tracked
+        across frames. If False (default), assign individuals by order of
+        detection within each frame (see Notes).
+    use_frame_numbers_from_file
+        Frame numbers are taken from the ``image_id`` of each detection.
+        If False (default), frame numbers are offset so that the lowest
+        image ID becomes frame 0. If True, frame numbers are kept as the
+        image IDs in the file. This may be useful if only a subset of the
+        video's frames were processed, but you want to keep the start of
+        the video as the time origin. In both cases, the spacing between
+        images is preserved, so any gaps show up in the ``time``
+        coordinates. For example, image IDs ``[5, 6, 9]`` in the file
+        become ``[0, 1, 4]`` by default and remain ``[5, 6, 9]`` if True.
+
+    Returns
+    -------
+    xarray.Dataset
+        ``movement`` pose tracks and confidence scores.
+
+    Notes
+    -----
+    COCO keypoint results do not contain track identities. By default,
+    the ``i``-th detection of each image (in file order) is assigned to
+    individual ``i`` (named ``id_i``), so an individual does not
+    necessarily correspond to the same animal across frames. How to
+    handle this depends on your data:
+
+    - **One animal per frame**: no action needed, all detections are
+      assigned to ``id_0``.
+    - **Multiple animals, one category per animal**: set
+      ``category_as_track=True``.
+      Each category present in the results then becomes one individual,
+      named after the category if ``annotations_file`` is provided, or
+      after its ``category_id`` (e.g. ``"3"``) otherwise. Multiple
+      detections of the same category in the same image raise a
+      ``ValueError``.
+    - **Multiple animals sharing a category**: identities are not
+      reliable across frames. Assign them with a tracking tool before
+      analyses that follow individuals over time (e.g. kinematics),
+      and load the tracked output instead of the raw COCO results.
+
+    In ``movement``, pose data can currently only be loaded if all
+    individuals share the same set of keypoints. All detections in the
+    results must therefore have the same number of keypoints. If
+    ``annotations_file`` is provided, all its categories must also have
+    the same ``keypoints`` list (same names, in the same order), with
+    one name per keypoint in each detection.
+    Otherwise, a ``ValueError`` is raised. Without an annotations file,
+    keypoints are assigned default names ``keypoint_0``, ``keypoint_1``,
+    etc. in file order.
+
+    Each keypoint in COCO results is stored as ``(x, y, v)``, where ``v``
+    is a visibility flag. As COCO recommends setting ``v=1`` for all
+    predicted keypoints, ``v`` carries no information in results files
+    and is discarded. Only ``x`` and ``y`` are loaded as ``position``.
+    The per-detection ``score`` is loaded as individual-wise
+    ``confidence``, with dimensions ``(time, individual)``.
+
+    Examples
+    --------
+    Create a dataset from the COCO results file at "path/to/results.json",
+    with the time coordinates in seconds, and the keypoints named after
+    the categories in the annotations file at "path/to/annotations.json".
+
+    >>> from movement.io import load_poses
+    >>> ds = load_poses.from_coco_file(
+    ...     "path/to/results.json",
+    ...     fps=30,
+    ...     annotations_file="path/to/annotations.json",
+    ... )
+
+    Create a dataset where each category identifies one individual tracked
+    across frames, with individuals named after the categories in the
+    annotations file.
+
+    >>> ds = load_poses.from_coco_file(
+    ...     "path/to/results.json",
+    ...     annotations_file="path/to/annotations.json",
+    ...     category_as_track=True,
+    ... )
+
+    Create a dataset using the image IDs as frame numbers, so that
+    t = 0 seconds corresponds to image ID 0 (e.g. the first frame of the
+    full video).
+
+    >>> ds = load_poses.from_coco_file(
+    ...     "path/to/results.json",
+    ...     fps=30,
+    ...     use_frame_numbers_from_file=True,
+    ... )
+
+    """
+    valid_results = cast("ValidCOCOKeypointResults", file)
+    results = valid_results.data
+    category_names = valid_results.category_names
+    keypoint_names = valid_results.keypoint_names
+
+    image_ids = np.array([result["image_id"] for result in results])
+    category_ids = np.array([result["category_id"] for result in results])
+    scores = np.array([result["score"] for result in results], np.float32)
+    # (n_detections, n_keypoints, 3), where 3 is (x, y, visibility)
+    keypoints = np.array(
+        [result["keypoints"] for result in results], np.float32
+    ).reshape(len(results), -1, 3)
+
+    # Locate each detection d in the output arrays by a
+    # (frame_idx[d], individual_idx[d]) slot.
+    # frame_ids: sorted unique image IDs, used as the time axis.
+    # frame_idx: row of each detection in frame_ids, so that
+    # frame_ids[frame_idx[d]] == image_ids[d].
+    frame_ids, frame_idx = np.unique(image_ids, return_inverse=True)
+    if category_as_track:
+        individual_idx, individual_names = _coco_individuals_from_categories(
+            frame_idx, category_ids, category_names
+        )
+        n_individuals = len(individual_names)
+    else:
+        individual_idx = _coco_individuals_by_position(frame_idx)
+        individual_names = None
+        n_individuals = int(individual_idx.max()) + 1
+
+    n_frames, n_keypoints = len(frame_ids), keypoints.shape[1]
+
+    position_array = np.full(
+        (n_frames, 2, n_keypoints, n_individuals), np.nan, np.float32
+    )
+    position_array[frame_idx, :, :, individual_idx] = keypoints[
+        ..., :2
+    ].transpose(0, 2, 1)  # to (n_detections, 2, n_keypoints)
+
+    confidence_array = np.full((n_frames, n_individuals), np.nan, np.float32)
+    confidence_array[frame_idx, individual_idx] = scores
+
+    ds = from_numpy(
+        position_array=position_array,
+        confidence_array=confidence_array,
+        individual_names=individual_names,
+        keypoint_names=keypoint_names,
+        frame_array=(
+            frame_ids
+            if use_frame_numbers_from_file
+            else frame_ids - frame_ids[0]
+        ).reshape(-1, 1),
+        fps=fps,
+        source_software="COCO",
+    )
+    ds.attrs["source_file"] = valid_results.file.as_posix()
+    logger.info(f"Loaded pose tracks from {valid_results.file}:\n{ds}")
+    return ds
 
 
 def _ds_from_lp_or_dlc_file(
@@ -407,10 +693,16 @@ def _ds_from_sleap_analysis_file(file: Path, fps: float | None) -> xr.Dataset:
                 "Assuming single-individual dataset and assigning "
                 "default individual name."
             )
-        # If present, read the point-wise scores,
-        # and transpose to shape: (n_frames, n_keypoints, n_tracks)
-        if "point_scores" in f:
-            scores = f["point_scores"][:].T
+        # Prioritise point scores if present and non-empty, otherwise use
+        # instance scores, and transpose to shape (n_frames, n_keypoints,
+        # n_tracks) or (n_frames, n_tracks) respectively.
+        for key in ("point_scores", "instance_scores"):
+            if key in f:
+                candidate = f[key][:]
+                if not np.isnan(candidate).all():
+                    scores = candidate.T
+                    logger.info(f"Using {key} for confidence scores.")
+                    break
         return from_numpy(
             position_array=tracks.astype(np.float32),
             confidence_array=scores.astype(np.float32),

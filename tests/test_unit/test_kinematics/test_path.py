@@ -340,17 +340,22 @@ def test_path_length_across_time_ranges(
     "nan_policy, expected_path_lengths_id_0, expected_exception",
     [
         (
-            "ffill",
+            "interpolate",
             np.array([np.sqrt(2) * 9, np.sqrt(2) * 8, np.nan]),
             does_not_raise(),
         ),
         (
-            "scale",
-            np.array([np.sqrt(2) * 9, np.sqrt(2) * 9, np.nan]),
+            "omit",
+            np.array([np.sqrt(2) * 4, np.sqrt(2) * 8, np.nan]),
             does_not_raise(),
         ),
         (
-            "invalid",  # invalid value for nan_policy
+            "ffill",  # invalid value for nan_policy (renamed to "interpolate")
+            np.zeros(3),
+            pytest.raises(ValueError, match="Invalid value for nan_policy"),
+        ),
+        (
+            "scale",  # invalid value for nan_policy (removed)
             np.zeros(3),
             pytest.raises(ValueError, match="Invalid value for nan_policy"),
         ),
@@ -364,10 +369,14 @@ def test_path_length_with_nan(
 ):
     """Test path length computation for a uniform linear motion case,
     with varying number of missing values per individual and keypoint.
-    Because the underlying motion is uniform linear, the "scale" policy should
-    perfectly restore the path length for individual "id_0" to its true value.
-    The "ffill" policy should do likewise if frames are missing in the middle,
-    but will not "correct" for missing values at the edges.
+    The default ``"interpolate"`` policy crosses each interior gap in a
+    straight line, exactly restoring the path length for uniform linear
+    motion, but cannot "correct" for missing values at the edges (as in
+    the "left" keypoint, missing at time=0). The "omit" policy instead
+    sums only the segments between consecutive valid positions, so each
+    missing position removes the two segments on either side of it (the
+    "centroid" keypoint loses 3 interior frames, dropping 5 of its 9
+    segments).
     """
     position = valid_poses_dataset_with_nan.position
     with (
@@ -457,6 +466,21 @@ def test_path_length_nan_warn_threshold(
         assert result.name == "path_length"
 
 
+def test_path_length_nan_warning_single_track():
+    """Test that data with only ``time`` and ``space`` dimensions (a single
+    track) and missing values gives the NaN warning and a result, instead
+    of failing while the warning is built.
+    """
+    position = xr.DataArray(
+        np.array([[0, 0], [1, 0], [np.nan, np.nan], [3, 0], [4, 0]]),
+        dims=("time", "space"),
+        coords={"time": np.arange(5), "space": ["x", "y"]},
+    )
+    with pytest.warns(UserWarning, match="many missing values"):
+        result = compute_path_length(position)
+    assert result.item() == pytest.approx(4.0)
+
+
 # ─────────────────────────────────────────────
 # Path straightness tests
 # ─────────────────────────────────────────────
@@ -487,22 +511,59 @@ def test_path_length_nan_warn_threshold(
         ),
     ],
 )
-@pytest.mark.parametrize("nan_policy", ["ffill", "scale"])
-def test_path_straightness_known_values(
-    request, fixture_name, expected_value, nan_policy
-):
+def test_path_straightness_known_values(request, fixture_name, expected_value):
     """Test that the straightness index matches expected values
-    for trajectories with known geometry, regardless of NaN handling policy.
+    for trajectories with known geometry.
     """
     position = request.getfixturevalue(fixture_name)
-    result = compute_path_straightness(position, nan_policy=nan_policy)
-    if np.isnan(expected_value):
-        assert result.isnull().all()
-    else:
-        xr.testing.assert_allclose(
-            result,
-            xr.full_like(result, expected_value),
-        )
+    result = compute_path_straightness(position)
+    xr.testing.assert_allclose(result, xr.full_like(result, expected_value))
+
+
+@pytest.mark.parametrize(
+    "x, expected_value",
+    [
+        pytest.param(
+            [0, 1, 2, np.nan, 4, 5],
+            1.0,
+            id="straight-line",
+        ),
+        pytest.param(
+            [0, 1, 2, np.nan, 1, 0],
+            0.0,
+            id="out-and-back",
+        ),
+        pytest.param(
+            [np.nan, 1, 2, np.nan, np.nan, 5, np.nan],
+            1.0,
+            id="leading-and-trailing-gaps",
+        ),
+        pytest.param(
+            [np.nan, 2, np.nan],
+            np.nan,
+            id="single-valid-position",
+        ),
+        pytest.param(
+            [np.nan, np.nan, np.nan],
+            np.nan,
+            id="all-nan",
+            marks=pytest.mark.filterwarnings("ignore:The result may be"),
+        ),
+    ],
+)
+def test_path_straightness_spans_gaps(x, expected_value):
+    """Test that gaps are treated as travelled in a straight line, so the
+    index matches that of the gap-free path and never exceeds 1. A path with
+    fewer than two valid positions has no length, so its index is NaN.
+    """
+    x = np.asarray(x, dtype=float)
+    position = xr.DataArray(
+        np.stack([x, np.where(np.isnan(x), np.nan, 0.0)], axis=1),
+        dims=["time", "space"],
+        coords={"time": np.arange(len(x)), "space": ["x", "y"]},
+    )
+    result = compute_path_straightness(position, nan_warn_threshold=1)
+    xr.testing.assert_allclose(result, xr.full_like(result, expected_value))
 
 
 # ─────────────────────────────────────────────

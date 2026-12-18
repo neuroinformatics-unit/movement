@@ -31,7 +31,7 @@ from movement.validators.arrays import validate_dims_coords
 
 def compute_path_length(
     data: xr.DataArray,
-    nan_policy: Literal["ffill", "scale"] = "ffill",
+    nan_policy: Literal["interpolate", "omit"] = "interpolate",
     nan_warn_threshold: float = 0.2,
 ) -> xr.DataArray:
     r"""Compute the length of a path travelled.
@@ -45,8 +45,10 @@ def compute_path_length(
         The input data containing position information, with ``time``
         and ``space`` (in Cartesian coordinates) as required dimensions.
     nan_policy
-        Policy to handle NaN (missing) values. Can be one of the ``"ffill"``
-        or ``"scale"``. Defaults to ``"ffill"`` (forward fill).
+        Policy for handling NaN (missing) values. By default
+        (``"interpolate"``), a missing segment is assumed to be travelled
+        in a straight line between the two valid positions flanking it.
+        If ``"omit"``, missing segments are instead skipped entirely.
         See Notes for more details on the two policies.
     nan_warn_threshold
         If any point track in the data has at least (:math:`\ge`)
@@ -60,34 +62,37 @@ def compute_path_length(
         with dimensions matching those of the input data,
         except ``time`` and ``space`` are removed.
 
-    Notes
-    -----
-    Choosing ``nan_policy="ffill"`` will use :meth:`xarray.DataArray.ffill`
-    to forward-fill missing segments (NaN values) across time.
-    This equates to assuming that a track remains stationary for
-    the duration of the missing segment and then instantaneously moves to
-    the next valid position, following a straight line. This approach tends
-    to underestimate the path length, and the error increases with the number
-    of missing values.
-
-    Choosing ``nan_policy="scale"`` will adjust the path length based on the
-    the proportion of valid segments per point track. For example, if only
-    80% of segments are present, the path length will be computed based on
-    these and the result will be divided by 0.8. This approach assumes
-    that motion dynamics are similar across observed and missing time
-    segments, which may not accurately reflect actual conditions.
-
-    **Sampling rate sensitivity ('coastline paradox'):**
-    The measured path length is sensitive to the temporal sampling rate
-    (i.e., frames per second) of the tracking data. Higher sampling rates
-    capture finer micro-movements and tracking jitter, which inherently
-    increases the total measured path length. Exercise caution when comparing
-    path lengths across datasets with different temporal resolutions.
-
     See Also
     --------
     compute_path_straightness : A related metric that quantifies
         the straightness of a path.
+
+    Notes
+    -----
+    1. **Handling missing values:**
+       By default (``nan_policy="interpolate"``), a missing segment is
+       assumed to be travelled in a straight line between the two valid
+       positions flanking it. This is implemented under the hood using
+       :meth:`xarray.DataArray.ffill` (forward-fill), which gives the
+       same segment-length sum as linearly interpolating over the gap.
+       Missing values at the beginning of a path cannot be forward-filled
+       and are still skipped. Choosing ``nan_policy="omit"`` makes no
+       such assumption: it sums the lengths of the segments between
+       consecutive *valid* positions only. A missing position invalidates
+       the two segments on either side of it (the arriving and departing
+       steps), which are omitted from the sum. Both policies underestimate
+       the true path length in the presence of gaps, but ``"interpolate"``
+       less so. For more control over handling missing values, use
+       :func:`~movement.filtering.interpolate_over_time` before calling
+       this function.
+
+    2. **Sampling rate sensitivity ('coastline paradox'):**
+       The measured path length is sensitive to the temporal sampling rate
+       (i.e., frames per second) of the tracking data. Higher sampling rates
+       capture finer micro-movements and tracking jitter, which inherently
+       increases the total measured path length. Exercise caution when
+       comparing path lengths across datasets with different temporal
+       resolutions.
 
     Examples
     --------
@@ -103,18 +108,39 @@ def compute_path_length(
 
     >>> length = compute_path_length(centroid.sel(time=slice(0, 100)))
 
-    Use the scale policy to handle missing values:
+    Skip (omit) missing positions instead of interpolating over them:
 
-    >>> length = compute_path_length(centroid, nan_policy="scale")
+    >>> length = compute_path_length(centroid, nan_policy="omit")
 
     """
     data = _validate_time_points(data, "path length")
-    return _path_length(data, nan_policy, nan_warn_threshold)
+    _warn_about_nan_proportion(data, nan_warn_threshold)
+    if nan_policy == "interpolate":
+        # Forward-fill, which gives the same segment-length sum as linear
+        # interpolation over the gaps.
+        result = _segment_lengths(data.ffill(dim="time")).sum(
+            dim="time", min_count=1
+        )
+    elif nan_policy == "omit":
+        # Sum the lengths of the segments between consecutive valid
+        # positions. Segments touching a NaN are skipped; a track is only
+        # NaN if all its segments are (hence min_count=1).
+        result = _segment_lengths(data).sum(dim="time", min_count=1)
+    else:
+        raise logger.error(
+            ValueError(
+                f"Invalid value for nan_policy: {nan_policy!r}. "
+                "Must be 'interpolate' or 'omit'. Note: 'ffill' was "
+                "renamed to 'interpolate' (identical behaviour)."
+            )
+        )
+    result.name = "path_length"
+    result.attrs["long_name"] = "Path Length"
+    return result
 
 
 def compute_path_straightness(
     data: xr.DataArray,
-    nan_policy: Literal["ffill", "scale"] = "ffill",
     nan_warn_threshold: float = 0.2,
 ) -> xr.DataArray:
     r"""Compute the straightness index of a path :math:`(D/L)`.
@@ -122,23 +148,20 @@ def compute_path_straightness(
     The straightness index is the ratio of the Euclidean distance :math:`D`
     between the first and last valid positions of a trajectory to the
     total path length :math:`L`. Values range from 0 to 1, where 1
-    indicates a perfectly straight path and 0 indicates the animal
-    returned to its starting point. Returns NaN if the path length is zero.
+    indicates a perfectly straight path and 0 indicates the individual
+    returned to its starting point. Returns NaN if the path length is zero
+    (e.g. the individual never moves, or there is only one valid position) or
+    if there are no valid positions (e.g. all positions are NaN).
 
     Parameters
     ----------
     data
         The input data containing position information, with ``time``
         and ``space`` (in Cartesian coordinates) as required dimensions.
-    nan_policy
-        Policy to handle NaN (missing) values for the path length computation.
-        Can be one of ``"ffill"`` or ``"scale"``. Defaults to ``"ffill"``
-        (forward fill). See :func:`compute_path_length` for more details on
-        the two policies.
     nan_warn_threshold
         If any point track in the data has at least (:math:`\ge`)
         this proportion of values missing, a warning will be emitted.
-        Defaults to 0.2 (20%). Directly passed to :func:`compute_path_length`.
+        Defaults to 0.2 (20%).
 
     Returns
     -------
@@ -146,18 +169,6 @@ def compute_path_straightness(
         An xarray DataArray containing the computed straightness index,
         with dimensions matching those of the input data,
         except ``time`` and ``space`` are removed.
-
-    Notes
-    -----
-    The Euclidean distance :math:`D`, also known as the "straight-line" or
-    "beeline" distance, is calculated using the first and last valid (non-NaN)
-    spatial coordinates in the data. This ensures that missing data at the
-    first or last time points do not nullify the result, provided there are
-    valid observed positions in between.
-
-    Note that the total path length (L), and therefore the straightness index,
-    is sensitive to the temporal sampling  rate (i.e. frames per second),
-    as described in the Notes of :func:`compute_path_length`.
 
     See Also
     --------
@@ -169,6 +180,25 @@ def compute_path_straightness(
         An alternative straightness measure derived from the
         turning-angle distribution which, unlike the :math:`D/L`
         ratio, does not depend on the number of steps in the path.
+
+    Notes
+    -----
+    The Euclidean distance :math:`D`, also known as the "straight-line" or
+    "beeline" distance, is calculated using the first and last valid (non-NaN)
+    spatial coordinates in the data. This ensures that missing data at the
+    first or last time points do not nullify the result, provided there are
+    valid observed positions in between.
+
+    The total path length :math:`L` is computed as in
+    :func:`compute_path_length` with ``nan_policy="interpolate"``, i.e. each
+    missing segment is assumed to be travelled in a straight line between
+    the two valid positions flanking it. For other ways of filling gaps, use
+    :func:`~movement.filtering.interpolate_over_time` before calling this
+    function.
+
+    Note that the total path length :math:`L`, and therefore the straightness
+    index, is sensitive to the temporal sampling rate (i.e. frames per second),
+    as described in the Notes of :func:`compute_path_length`.
 
     Examples
     --------
@@ -185,8 +215,10 @@ def compute_path_straightness(
     >>> si = compute_path_straightness(centroid.sel(time=slice(0, 100)))
 
     """
-    data = _validate_time_points(data, "path straightness")
-    path_length = _path_length(data, nan_policy, nan_warn_threshold)
+    # compute_path_length validates the input data
+    path_length = compute_path_length(
+        data, nan_warn_threshold=nan_warn_threshold
+    )
     # Compute D/L ratio, avoiding division by zero
     result = _path_distance(data) / path_length.where(path_length > 0)
     result.name = "straightness_index"
@@ -232,6 +264,14 @@ def compute_turning_angle(
         Turning angles with the same shape as the input ``data``, but
         with the ``space`` dimension dropped.
 
+    See Also
+    --------
+    movement.kinematics.compute_backward_displacement :
+        The underlying function used to compute the displacement vectors.
+    movement.utils.vector.compute_signed_angle_2d :
+        The underlying function used to compute the signed angle
+        between two consecutive displacement vectors.
+
     Notes
     -----
     1. **Time dimension length:** This function uses a ``shift``
@@ -257,14 +297,6 @@ def compute_turning_angle(
        Use :func:`movement.filtering.interpolate_over_time` to fill
        positional gaps before computing turning angles if continuity
        is important.
-
-    See Also
-    --------
-    movement.kinematics.compute_backward_displacement :
-        The underlying function used to compute the displacement vectors.
-    movement.utils.vector.compute_signed_angle_2d :
-        The underlying function used to compute the signed angle
-        between two consecutive displacement vectors.
 
     Examples
     --------
@@ -470,6 +502,13 @@ def compute_directional_change(
         ``time`` unit (e.g. radians/second if ``time`` is in seconds),
         or degrees per ``time`` unit if ``in_degrees`` is ``True``.
 
+    See Also
+    --------
+    compute_turning_angle :
+        The underlying function used to compute turning angles.
+    compute_path_emax :
+        A related path-straightness measure based on turning angles.
+
     Notes
     -----
     **Boundary behaviour:** The first two time steps of the output are
@@ -482,13 +521,6 @@ def compute_directional_change(
        flight path of Batesian intraspecific polymorphic butterfly
        *Papilio polytes*. *Proc. R. Soc. B* 282(1809).
        https://doi.org/10.1098/rspb.2015.0483
-
-    See Also
-    --------
-    compute_turning_angle :
-        The underlying function used to compute turning angles.
-    compute_path_emax :
-        A related path-straightness measure based on turning angles.
 
     Examples
     --------
@@ -833,37 +865,6 @@ def _path_distance(data: xr.DataArray) -> xr.DataArray:
     return distance
 
 
-def _path_length(
-    data: xr.DataArray,
-    nan_policy: Literal["ffill", "scale"],
-    nan_warn_threshold: float,
-) -> xr.DataArray:
-    """Compute path length on already-validated data.
-
-    See :func:`compute_path_length` for parameter details.
-    """
-    _warn_about_nan_proportion(data, nan_warn_threshold)
-    if nan_policy == "ffill":
-        result = _segment_lengths(data.ffill(dim="time")).sum(
-            dim="time", min_count=1
-        )
-    elif nan_policy == "scale":
-        lengths = _segment_lengths(data)
-        valid_segments = (~lengths.isnull()).sum(dim="time")
-        valid_proportion = valid_segments / (data.sizes["time"] - 1)
-        result = lengths.sum(dim="time") / valid_proportion
-    else:
-        raise logger.error(
-            ValueError(
-                f"Invalid value for nan_policy: {nan_policy}. "
-                "Must be one of 'ffill' or 'scale'."
-            )
-        )
-    result.name = "path_length"
-    result.attrs["long_name"] = "Path Length"
-    return result
-
-
 def _warn_about_nan_proportion(
     data: xr.DataArray, nan_warn_threshold: float
 ) -> None:
@@ -893,9 +894,12 @@ def _warn_about_nan_proportion(
     if not exceeds_threshold.any():
         return
     track_dims = [d for d in data.dims if d not in ("time", "space")]
-    stacked = data.stack(tracks=track_dims)
-    mask = exceeds_threshold.stack(tracks=track_dims)
-    data_to_warn_about = stacked.sel(tracks=mask).unstack("tracks")
+    if track_dims:
+        stacked = data.stack(tracks=track_dims)
+        mask = exceeds_threshold.stack(tracks=track_dims)
+        data_to_warn_about = stacked.sel(tracks=mask).unstack("tracks")
+    else:  # a single track, e.g. one individual's centroid: nothing to stack
+        data_to_warn_about = data
     warnings.warn(
         "The result may be unreliable for point tracks with many "
         "missing values. The following tracks have at least "

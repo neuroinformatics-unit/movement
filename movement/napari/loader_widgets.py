@@ -1,13 +1,12 @@
 """Widgets for loading movement datasets from file."""
 
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import xarray as xr
-from napari.components.dims import RangeTuple
-from napari.layers import Image, Points, Shapes, Tracks
-from napari.layers.base import ActionType
+from napari.layers import Points
 from napari.settings import get_settings
 from napari.utils.notifications import show_error, show_warning
 from napari.viewer import Viewer
@@ -22,48 +21,50 @@ from qtpy.QtWidgets import (
     QWidget,
 )
 
-from movement.io.load import load_dataset, rename_legacy_dimensions
+from movement.io.load import (
+    FPS_FROM_FILE_SOURCE_SOFTWARE,
+    SourceSoftware,
+    get_supported_source_software,
+    load_dataset,
+)
 from movement.napari.convert import ds_to_napari_layers
-from movement.napari.layer_styles import (
-    EDITED_POINT_SYMBOL,
-    BoxesStyle,
-    PointsStyle,
-    TracksStyle,
+from movement.napari.layer_styles import BoxesStyle, PointsStyle, TracksStyle
+from movement.napari.layer_wiring import (
+    DATASET_ATTRS_KEY,
+    MAX_FRAME_IDX_KEY,
+    POINTS_LAYER_KEY,
+    POINTS_POSITION_KEY,
+    POINTS_PROPERTIES_KEY,
+    TRACKS_LAYER_KEY,
+    add_edits_reset_event,
+    connect_viewer_callbacks,
+    drop_internal_properties,
+    frame_axis_is_sliced,
+    on_points_data_changed,
+    set_point_symbol_by_edited,
+    update_frame_slider_range,
 )
 from movement.utils.logging import logger
-from movement.validators.datasets import ValidBboxesInputs, ValidPosesInputs
 
-# Allowed file suffixes for each supported source software
-SUPPORTED_POSES_FILES = {
-    "DeepLabCut": ["h5", "csv"],
-    "LightningPose": ["csv"],
-    "SLEAP": ["h5", "slp"],
+# Registered source software that the GUI cannot load (yet)
+GUI_UNSUPPORTED_SOURCE_SOFTWARE: set[SourceSoftware] = {
+    "Anipose",  # 3D data, not supported by the napari layers
+    "NWB",  # data can be 3D, loader keys not configurable
 }
 
-SUPPORTED_BBOXES_FILES = {
-    "VIA-tracks": ["csv"],
+# Allowed file suffixes for each supported source software/format
+# derived from the loaders registered via ``register_loader``
+SUPPORTED_FILES: dict[str, list[str]] = {
+    sw: sorted(suffixes)
+    for sw, suffixes in sorted(
+        get_supported_source_software().items(),
+        key=lambda item: item[0].lower(),
+    )
+    if sw not in GUI_UNSUPPORTED_SOURCE_SOFTWARE
 }
 
-SUPPORTED_NETCDF_FILES = {
-    "movement (netCDF)": ["nc"],
-}
-
-SUPPORTED_DATA_FILES = {
-    **SUPPORTED_POSES_FILES,
-    **SUPPORTED_BBOXES_FILES,
-    **SUPPORTED_NETCDF_FILES,
-}
-
-# Metadata keys stored on the movement Points layer.
-# Set in _add_points_layer (where the layer is created);
-# read in save_widget.py (where the layer is saved).
-# - POINTS_LAYER_KEY marks the layer as movement-created.
-# - POINTS_PROPERTIES_KEY holds the full properties df, incl. the NaN rows
-#   dropped from the live layer, needed to reconstruct the dataset.
-# - DATASET_ATTRS_KEY holds the source dataset's attrs (source_software, fps…).
-POINTS_LAYER_KEY: str = "movement_points_layer"
-POINTS_PROPERTIES_KEY: str = "movement_points_properties"
-DATASET_ATTRS_KEY: str = "movement_dataset_attrs"
+# Source software preselected in the dropdown
+DEFAULT_SOURCE_SOFTWARE: SourceSoftware = "DeepLabCut"
 
 
 class DataLoader(QWidget):
@@ -81,18 +82,19 @@ class DataLoader(QWidget):
         self._create_file_path_widget()
         self._create_load_button()
 
-        # Connect frame slider range update to layer events
-        for action_str in ["inserted", "removed"]:
-            getattr(self.viewer.layers.events, action_str).connect(
-                self._update_frame_slider_range,
-            )
+        # Connect the viewer to the movement layer callbacks. These
+        # outlive this widget, so layers stay in sync if the movement
+        # meta-widget is closed
+        connect_viewer_callbacks(self.viewer)
+
         self._enable_layer_tooltips()
 
     def _create_source_software_widget(self):
         """Create a combo box for selecting the source software."""
         self.source_software_combo = QComboBox()
         self.source_software_combo.setObjectName("source_software_combo")
-        self.source_software_combo.addItems(SUPPORTED_DATA_FILES.keys())
+        self.source_software_combo.addItems(SUPPORTED_FILES.keys())
+        self.source_software_combo.setCurrentText(DEFAULT_SOURCE_SOFTWARE)
         self.layout().addRow("source software:", self.source_software_combo)
 
     def _create_fps_widget(self):
@@ -140,14 +142,13 @@ class DataLoader(QWidget):
 
     def _on_source_software_changed(self, current_text: str):
         """Enable/disable the fps spinbox based on source software."""
-        is_netcdf = current_text in SUPPORTED_NETCDF_FILES
-        # Disable fps box if netCDF
-        self.fps_spinbox.setEnabled(not is_netcdf)
+        fps_in_file_attr = current_text in FPS_FROM_FILE_SOURCE_SOFTWARE
+        # Disable fps box if fps is read from file (e.g. movement, NWB)
+        self.fps_spinbox.setEnabled(not fps_in_file_attr)
 
-        if is_netcdf:
+        if fps_in_file_attr:
             self.fps_spinbox.setToolTip(
-                "The fps (frames per second) is read directly \n"
-                "from the netCDF file attributes."
+                "The fps (frames per second) is read directly \nfrom the file."
             )
         else:
             self.fps_spinbox.setToolTip(self.fps_default_tooltip)
@@ -162,8 +163,8 @@ class DataLoader(QWidget):
     def _on_browse_clicked(self):
         """Open a file dialog to select a file."""
         file_suffixes = (
-            "*." + suffix
-            for suffix in SUPPORTED_DATA_FILES[
+            "*" + suffix
+            for suffix in SUPPORTED_FILES[
                 self.source_software_combo.currentText()
             ]
         )
@@ -184,8 +185,13 @@ class DataLoader(QWidget):
     def _on_load_clicked(self):
         """Load the file and add as a Points and Tracks layers."""
         # Get input data
-        self.fps = self.fps_spinbox.value()
         self.source_software = self.source_software_combo.currentText()
+        # Pass fps only if not read from file (avoids load_dataset warning)
+        self.fps = (
+            None
+            if self.source_software in FPS_FROM_FILE_SOURCE_SOFTWARE
+            else self.fps_spinbox.value()
+        )
         self.file_path = self.file_path_edit.text()
         self.file_name = Path(self.file_path).name
 
@@ -194,18 +200,22 @@ class DataLoader(QWidget):
             show_warning("No file path specified.")
             return
 
-        # Format data for napari layers
-        success = self._format_data_for_layers()
-        if not success:
-            return  # Stop execution if formatting/validation failed
-
-        # Update self.fps in case the file loading changed the spinbox value
-        self.fps = self.fps_spinbox.value()
-
+        # Load the dataset and convert to napari layers
+        try:
+            ds = load_dataset(self.file_path, self.source_software, self.fps)
+            self._format_data_for_layers(ds)
+        except Exception as e:
+            show_error(f"Failed to load dataset from '{self.file_path}': {e}")
+            return
         logger.info("Converted dataset to a napari Tracks array.")
         logger.debug(f"Tracks array shape: {self.data.shape}")
         if self.data_bboxes is not None:
             logger.debug(f"Shapes array shape: {self.data_bboxes.shape}")
+
+        # Show the dataset's fps in the spinbox
+        self.fps = ds.attrs.get("fps")
+        if self.fps is not None:
+            self.fps_spinbox.setValue(self.fps)
 
         # Set property to color points, tracks and boxes by
         self._set_common_color_property()
@@ -223,82 +233,16 @@ class DataLoader(QWidget):
         # Set the frame slider position
         self._set_initial_state()
 
-    def _format_data_for_layers(self) -> bool:
-        """Extract data required for the creation of the napari layers.
-
-        Returns True if the data was successfully extracted, False otherwise.
-        """
-        ds: xr.Dataset | None
-        if self.source_software not in SUPPORTED_NETCDF_FILES:
-            ds = self._load_third_party_file()
-        else:
-            ds = self._load_netcdf_file()
-            if ds is None:
-                return False
-            if "fps" in ds.attrs:
-                self.fps_spinbox.setValue(ds.attrs["fps"])
-
+    def _format_data_for_layers(self, ds: xr.Dataset) -> None:
+        """Extract data required for the creation of the napari layers."""
         # Convert to napari arrays
         self.data, self.data_bboxes, self.properties = ds_to_napari_layers(ds)
         self.ds_attrs = ds.attrs
-
         # Find rows that do not contain NaN values
         self.data_not_nan = ~np.any(np.isnan(self.data), axis=1)
         # Record which points had a NaN position originally as a property
         # This is used to reconstruct a dataset on save
         self.properties["position_is_nan"] = ~self.data_not_nan
-        return True
-
-    def _load_third_party_file(self) -> xr.Dataset:
-        """Load a third-party file as a ``movement`` dataset.
-
-        Validation is handled by the loader functions.
-        """
-        ds = load_dataset(self.file_path, self.source_software, self.fps)
-        return ds
-
-    def _load_netcdf_file(self) -> xr.Dataset | None:
-        """Load and validate a netCDF file as a ``movement`` dataset.
-
-        If the file cannot be opened or does not contain a valid
-        ``movement`` dataset, an appropriate error message is shown
-        to the user and ``None`` is returned.
-        """
-        try:
-            ds = xr.open_dataset(self.file_path)
-        except Exception as e:
-            show_error(f"Error opening netCDF file: {e}")
-            return None
-
-        ds = rename_legacy_dimensions(ds)
-
-        ds_type = ds.attrs.get("ds_type", None)
-        if ds_type not in {"poses", "bboxes"}:
-            show_error(
-                f"The netCDF file has an unknown 'ds_type' attribute: "
-                f"{ds_type}."
-            )
-            return None
-
-        # Validate dataset depending on its type
-        validators: dict[
-            str, type[ValidPosesInputs] | type[ValidBboxesInputs]
-        ] = {
-            "poses": ValidPosesInputs,
-            "bboxes": ValidBboxesInputs,
-        }
-        validator = validators[ds_type]
-
-        try:
-            validator.validate(ds)
-        except (ValueError, TypeError) as e:
-            show_error(
-                f"The netCDF file does not appear to be a valid "
-                f"movement {ds_type} dataset: {e}"
-            )
-            return None
-
-        return ds
 
     def _set_common_color_property(self):
         """Set the color property for the Points and Tracks layers.
@@ -351,69 +295,41 @@ class DataLoader(QWidget):
             properties_df=self.properties,
         )
 
-        # Filter out columns used internally (for Tracks/Shapes coloring,
-        # or for reconstructing the dataset on save) but not needed in
-        # Points layer tooltips: _factorized columns and position_is_nan.
-        points_properties = self.properties.loc[
-            :,
-            ~self.properties.columns.str.endswith("_factorized")
-            & (self.properties.columns != "position_is_nan"),
-        ]
-        self.points_layer = self.viewer.add_points(
+        points_properties = drop_internal_properties(self.properties)
+        metadata = {
+            MAX_FRAME_IDX_KEY: max(self.data[:, 1]),
+            POINTS_LAYER_KEY: True,
+            POINTS_PROPERTIES_KEY: self.properties,
+            DATASET_ATTRS_KEY: self.ds_attrs,
+        }
+        # Keep the loaded positions so edits can be reset (poses only)
+        if self.data_bboxes is None:
+            metadata[POINTS_POSITION_KEY] = self.data
+        self.points_layer = Points(
             self.data[self.data_not_nan, 1:],
             properties=points_properties.iloc[self.data_not_nan, :],
-            metadata={
-                "max_frame_idx": max(self.data[:, 1]),
-                POINTS_LAYER_KEY: True,
-                POINTS_PROPERTIES_KEY: self.properties,
-                DATASET_ATTRS_KEY: self.ds_attrs,
-            },
+            metadata=metadata,
             **points_style.as_kwargs(),
         )
-        self.points_layer.events.data.connect(self._on_points_data_changed)
+        # Register before adding to the viewer, so widgets tracking
+        # inserted layers can connect to it
+        if self.data_bboxes is None:
+            add_edits_reset_event(self.points_layer)
+        self.viewer.add_layer(self.points_layer)
+        self.points_layer.events.data.connect(on_points_data_changed)
+        # Re-pad the frame slider range (if needed) after each point layer
+        # edit or reset
+        update_range = partial(update_frame_slider_range, self.viewer)
+        self.points_layer.events.data.connect(update_range)
+        if self.data_bboxes is None:
+            self.points_layer.events.edits_reset.connect(update_range)
+        self.points_layer.editable = frame_axis_is_sliced(self.viewer)
 
         # If the loaded dataset already has an `edited` property
         # mark those points with the edited symbol.
-        self._set_point_symbol_by_edited(self.points_layer)
+        set_point_symbol_by_edited(self.points_layer)
 
         logger.info("Added tracked dataset as a napari Points layer.")
-
-    @staticmethod
-    def _set_point_symbol_by_edited(layer: Points) -> None:
-        """Show points flagged as edited with a distinct marker symbol."""
-        edited = layer.properties.get("edited")
-        if edited is None or not edited.any():
-            return
-        symbols = np.asarray(layer.symbol).copy()
-        symbols[edited] = EDITED_POINT_SYMBOL
-        layer.symbol = symbols
-
-    def _on_points_data_changed(self, event):
-        """Set confidence to NaN and flag as edited for moved points.
-
-        Connected to ``points_layer.events.data``. Fires on
-        ``ActionType.CHANGED`` (i.e., when the data array values
-        change) and sets the confidence score of moved (dragged)
-        points to NaN, marks them as edited, and changes their
-        marker symbol to ``EDITED_POINT_SYMBOL`` so edited points are
-        visually distinguishable.
-        """
-        layer = event.source
-        if not isinstance(layer, Points):
-            return
-        if event.action != ActionType.CHANGED:
-            return
-        moved_indices = list(event.data_indices)
-        props = layer.properties
-        props["confidence"] = props["confidence"].copy()
-        props["confidence"][moved_indices] = float("nan")
-        if "edited" in props:
-            props["edited"] = props["edited"].copy()
-        else:
-            props["edited"] = np.full(len(props["confidence"]), False)
-        props["edited"][moved_indices] = True
-        layer.properties = props
-        self._set_point_symbol_by_edited(layer)
 
     def _add_tracks_layer(self):
         """Add the tracked data to the viewer as a Tracks layer."""
@@ -430,12 +346,14 @@ class DataLoader(QWidget):
         tracks_style.set_color_by(property=self.color_property_factorized)
 
         # Add data as a tracks layer
-        self.viewer.add_tracks(
+        self.tracks_layer = self.viewer.add_tracks(
             self.data[self.data_not_nan, :],
             properties=self.properties.iloc[self.data_not_nan, :],
-            metadata={"max_frame_idx": max(self.data[:, 1])},
+            metadata={MAX_FRAME_IDX_KEY: max(self.data[:, 1])},
             **tracks_style.as_kwargs(),
         )
+        # Let the Points layer's callback find its companion Tracks layer
+        self.points_layer.metadata[TRACKS_LAYER_KEY] = self.tracks_layer
         logger.info("Added tracked dataset as a napari Tracks layer.")
 
     def _add_boxes_layer(self):
@@ -450,63 +368,18 @@ class DataLoader(QWidget):
             properties_df=self.properties,
         )
 
-        # Add bounding boxes data as a shapes layer
+        # Cast color_property_factorized to object dtype, to make napari treat
+        # it as categorical and avoid "looks like categorical data" warning.
+        properties = self.properties.iloc[self.data_not_nan, :].astype(
+            {self.color_property_factorized: object}
+        )
         self.bboxes_layer = self.viewer.add_shapes(
             self.data_bboxes[self.data_not_nan, :, 1:],
-            properties=self.properties.iloc[self.data_not_nan, :],
-            metadata={"max_frame_idx": max(self.data_bboxes[:, 0, 1])},
+            properties=properties,
+            metadata={MAX_FRAME_IDX_KEY: max(self.data_bboxes[:, 0, 1])},
             **bboxes_style.as_kwargs(),
         )
         logger.info("Added tracked dataset as a napari Shapes layer.")
-
-    def _update_frame_slider_range(self):
-        """Check the frame slider range and update it if necessary.
-
-        This is required because if the data loaded starts or ends
-        with all NaN values, the frame slider range will not reflect
-        the full range of frames.
-        """
-
-        def _layer_has_data(layer):
-            if isinstance(layer, Shapes):
-                return len(layer.data) > 0
-            return layer.data.shape[0] > 0
-
-        # Only update the frame slider range if there are layers
-        # that are Points, Tracks, Image or Shapes with data
-        list_layers = [
-            ly
-            for ly in self.viewer.layers
-            if isinstance(ly, Points | Tracks | Image | Shapes)
-            and _layer_has_data(ly)
-        ]
-        if len(list_layers) > 0:
-            # Get the maximum frame index from all candidate layers
-            max_frame_idx = max(
-                # For every layer, get max_frame_idx metadata if it exists,
-                # else deduce it from the data shape
-                [
-                    getattr(ly, "metadata", {}).get(
-                        "max_frame_idx", ly.data.shape[0] - 1
-                    )
-                    if not isinstance(ly, Shapes)
-                    # Napari stores shapes layer data as a list of 2D arrays
-                    # instead of a 3D array, so we can't use data.shape here
-                    else getattr(ly, "metadata", {}).get(
-                        "max_frame_idx", len(ly.data) - 1
-                    )
-                    for ly in list_layers
-                ]
-            )
-
-            # If the frame slider range is not set to the full range of frames,
-            # update it.
-            if (self.viewer.dims.range[0].stop != max_frame_idx) or (
-                int(self.viewer.dims.range[0].start) != 0
-            ):
-                self.viewer.dims.range = (
-                    RangeTuple(start=0.0, stop=max_frame_idx, step=1.0),
-                ) + self.viewer.dims.range[1:]
 
     @staticmethod
     def _enable_layer_tooltips():
