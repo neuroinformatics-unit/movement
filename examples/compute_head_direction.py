@@ -347,7 +347,7 @@ for i, angles in enumerate(angle_arrays):
 # We could check that by plotting a histogram of the differences.
 
 angles_diff = forward_vector_angle - head_to_snout_angle
-fig, ax = plot_polar_histogram(angles_diff, bin_width_deg=10)
+fig, ax, _ = plot_polar_histogram(angles_diff, bin_width_deg=10)
 ax.set_title("Forward vector angle - head-to-snout angle", pad=25)
 
 # %%

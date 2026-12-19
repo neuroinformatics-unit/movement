@@ -21,46 +21,51 @@ def cartesian_vectors():
     )
 
 
-def test_plot_polar_histogram_cartesian_vectors(cartesian_vectors):
-    """Test plotting a polar histogram from 2D Cartesian vectors."""
-    fig, ax = plot_polar_histogram(cartesian_vectors, bin_width_deg=90)
+@pytest.mark.parametrize(
+    "input_kind",
+    [
+        "cartesian",
+        "polar",
+        "angles",
+        "angles_0_to_2pi",
+        "angles_unwrapped",
+    ],
+)
+def test_plot_polar_histogram_input_variants(cartesian_vectors, input_kind):
+    """Test plotting from vectors and angles across different angle ranges."""
+    angles = cart2pol(cartesian_vectors).sel(space_pol="phi", drop=True)
+    if input_kind == "cartesian":
+        da = cartesian_vectors
+    elif input_kind == "polar":
+        da = cart2pol(cartesian_vectors)
+    elif input_kind == "angles":
+        da = angles
+    elif input_kind == "angles_0_to_2pi":
+        da = angles % (2 * np.pi)
+    else:
+        da = angles + 4 * np.pi
+
+    fig, ax, hist_info = plot_polar_histogram(da, bin_width_deg=90)
     assert ax.name == "polar"
     assert ax.figure is fig
     assert ax.get_theta_direction() == -1
     assert ax.get_theta_offset() == 0
-    assert len(ax.patches) == 4
-    heights = np.array([p.get_height() for p in ax.patches])
+    expected_bins = np.linspace(-np.pi, np.pi, 5)
     expected_density = np.array([0.0, 0.25, 0.5, 0.25]) / (np.pi / 2)
-    np.testing.assert_allclose(heights, expected_density)
-    tick_labels = [t.get_text() for t in ax.get_xticklabels()]
-    assert tick_labels == [
-        "0\N{DEGREE SIGN}",
-        "45\N{DEGREE SIGN}",
-        "90\N{DEGREE SIGN}",
-        "135\N{DEGREE SIGN}",
-        "180\N{DEGREE SIGN}",
-        "-135\N{DEGREE SIGN}",
-        "-90\N{DEGREE SIGN}",
-        "-45\N{DEGREE SIGN}",
-    ]
+    np.testing.assert_allclose(hist_info["bins"], expected_bins)
+    np.testing.assert_allclose(hist_info["n"], expected_density)
     plt.close(fig)
 
 
-def test_plot_polar_histogram_polar_vectors(cartesian_vectors):
-    """Test plotting a polar histogram from polar-coordinate vectors."""
-    polar_vectors = cart2pol(cartesian_vectors)
-    fig, ax = plot_polar_histogram(polar_vectors, bin_width_deg=90)
-    assert ax.name == "polar"
-    assert len(ax.patches) == 4
-    plt.close(fig)
-
-
-def test_plot_polar_histogram_angles_directly(cartesian_vectors):
-    """Test plotting a polar histogram from a DataArray of angles."""
-    angles = cart2pol(cartesian_vectors).sel(space_pol="phi", drop=True)
-    fig, ax = plot_polar_histogram(angles, bin_width_deg=30)
-    assert ax.name == "polar"
-    assert len(ax.patches) == 12
+def test_plot_polar_histogram_pools_individuals(two_individuals):
+    """Test that multiple individuals are pooled into a single histogram."""
+    snout_positions = two_individuals.sel(keypoint="snout")
+    fig, _, hist_info = plot_polar_histogram(
+        snout_positions, bin_width_deg=90, density=False
+    )
+    # id_0 snout is in upper half-plane (phi in (0, pi/2]),
+    # id_1 snout is in lower half-plane (phi in [-pi/2, 0))
+    np.testing.assert_allclose(hist_info["n"].sum(), 8.0)
     plt.close(fig)
 
 
@@ -68,18 +73,17 @@ def test_plot_polar_histogram_with_nans(cartesian_vectors):
     """Test that NaN values are ignored when plotting the histogram."""
     vectors_with_nans = cartesian_vectors.copy(deep=True)
     vectors_with_nans.loc[0, :] = np.nan
-    fig, ax = plot_polar_histogram(
+    fig, _, hist_info = plot_polar_histogram(
         vectors_with_nans, bin_width_deg=90, density=False
     )
-    heights = np.array([p.get_height() for p in ax.patches])
-    np.testing.assert_allclose(heights.sum(), 3.0)
+    np.testing.assert_allclose(hist_info["n"].sum(), 3.0)
     plt.close(fig)
 
 
-def test_plot_polar_histogram_existing_ax_and_kwargs(cartesian_vectors):
-    """Test passing an existing polar axes and custom hist kwargs."""
+def test_plot_polar_histogram_integer_bins_and_existing_ax(cartesian_vectors):
+    """Test integer bins span [-pi, pi] on an existing polar axes."""
     fig, ax = plt.subplots(subplot_kw={"projection": "polar"})
-    ret_fig, ret_ax = plot_polar_histogram(
+    ret_fig, ret_ax, hist_info = plot_polar_histogram(
         cartesian_vectors,
         ax=ax,
         bins=8,
@@ -88,10 +92,39 @@ def test_plot_polar_histogram_existing_ax_and_kwargs(cartesian_vectors):
     )
     assert ret_fig is fig
     assert ret_ax is ax
-    assert len(ax.patches) == 8
-    heights = np.array([p.get_height() for p in ax.patches])
-    np.testing.assert_allclose(heights.sum(), 4.0)
+    np.testing.assert_allclose(
+        hist_info["bins"], np.linspace(-np.pi, np.pi, 9)
+    )
+    np.testing.assert_allclose(hist_info["n"].sum(), 4.0)
     plt.close(fig)
+
+
+def test_plot_polar_histogram_theta_options_and_formatter(cartesian_vectors):
+    """Test theta orientation options and dynamic degree tick formatting."""
+    fig, ax, _ = plot_polar_histogram(
+        cartesian_vectors,
+        theta_zero_location="N",
+        theta_direction="counterclockwise",
+    )
+    assert ax.get_theta_direction() == 1
+    assert np.isclose(ax.get_theta_offset(), np.pi / 2)
+    # Changing ticks dynamically updates labels via FuncFormatter
+    ax.set_xticks(np.deg2rad([0, 90, 180, 270]))
+    fig.canvas.draw()
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+    assert labels == [
+        "0\N{DEGREE SIGN}",
+        "90\N{DEGREE SIGN}",
+        "180\N{DEGREE SIGN}",
+        "-90\N{DEGREE SIGN}",
+    ]
+    plt.close(fig)
+
+
+def test_plot_polar_histogram_invalid_type():
+    """Test raising TypeError when input is not an xarray.DataArray."""
+    with pytest.raises(TypeError, match="Expected an xarray.DataArray"):
+        plot_polar_histogram(np.zeros((5, 2)))
 
 
 def test_plot_polar_histogram_invalid_space_coords():
