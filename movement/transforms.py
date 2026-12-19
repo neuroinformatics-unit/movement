@@ -269,7 +269,9 @@ def compute_homography_transform(
 
     - At least **4 non-collinear, non-degenerate points** are
       required to compute a valid homography transformation.
-    - The function internally filters invalid point pairs.
+    - The function removes duplicate point correspondences and checks
+      that at least four corresponding points form a non-degenerate
+      configuration in both the source and destination.
     - The computed homography is most accurate for
       **planar scenes with perspective distortion**,
       where the transformation can be modeled
@@ -289,10 +291,9 @@ def compute_homography_transform(
 
     _validate_points_shape(src_points, dst_points)
 
-    src_points, dst_points = _filter_invalid_points(src_points, dst_points)
-    num_points = src_points.shape[0]
+    src_points, dst_points = _remove_duplicate_points(src_points, dst_points)
 
-    if num_points < 4:
+    if not _has_valid_quadruple(src_points, dst_points):
         raise ValueError(
             "Insufficient points to compute the homography transformation."
         )
@@ -322,47 +323,45 @@ def _validate_points_shape(src_points: np.ndarray, dst_points: np.ndarray):
         raise ValueError("Points must be 2-dimensional.")
 
 
-def _filter_invalid_points(src_pts: np.ndarray, dst_pts: np.ndarray):
-    """Remove invalid points.
-
-    Invalid points are duplicate, degenerate, or
-    collinear point pairs from the input sets.
-    """
-    keep_idx: list[int] = []
-    obtained_min_non_collinear_set = False
-    eps = 1e-6
-
-    for i in range(len(src_pts)):
-        # skip duplicates
-        if any(
-            np.linalg.norm(src_pts[i] - src_pts[j]) < eps for j in keep_idx
-        ):
-            continue
-
-        subset = np.vstack([src_pts[j] for j in keep_idx] + [src_pts[i]])
-
-        if subset.shape[0] < 3:
-            keep_idx.append(i)
-            continue
-        elif subset.shape[0] == 3 and _is_collinear_set(subset, eps):
-            continue
-
-        # If we have at least 3 old points, check that
-        # new point is not collinear with any other two
-        if not obtained_min_non_collinear_set and subset.shape[0] > 3:
-            all_noncollinear_triples = all(
-                not _is_collinear_three(
-                    src_pts[a], src_pts[b], src_pts[i], eps
-                )
-                for a, b in itertools.combinations(keep_idx, 2)
-            )
-            if all_noncollinear_triples:
-                obtained_min_non_collinear_set = True
-            else:
-                continue
-        keep_idx.append(i)
-
+def _remove_duplicate_points(src_pts: np.ndarray, dst_pts: np.ndarray):
+    """Remove duplicate point correspondences."""
+    pairs = np.column_stack((src_pts, dst_pts))
+    _, keep_idx = np.unique(pairs, axis=0, return_index=True)
+    keep_idx.sort()
     return src_pts[keep_idx], dst_pts[keep_idx]
+
+
+def _is_valid_quadruple(points: np.ndarray, eps: float) -> bool:
+    """Check four points for degeneracy and collinearity."""
+    return all(
+        np.linalg.norm(a - b) >= eps
+        for a, b in itertools.combinations(points, 2)
+    ) and all(
+        not _is_collinear_three(a, b, c, eps)
+        for a, b, c in itertools.combinations(points, 3)
+    )
+
+
+def _has_valid_quadruple(src_pts: np.ndarray, dst_pts: np.ndarray) -> bool:
+    """Check for four valid corresponding source and destination points."""
+    eps = 1e-6
+    src_pts = src_pts.astype(np.float64)
+    dst_pts = dst_pts.astype(np.float64)
+
+    for a, b, c in itertools.combinations(range(len(src_pts) - 1), 3):
+        if _is_collinear_three(
+            src_pts[a], src_pts[b], src_pts[c], eps
+        ) or _is_collinear_three(dst_pts[a], dst_pts[b], dst_pts[c], eps):
+            continue
+
+        for d in range(c + 1, len(src_pts)):
+            indices = [a, b, c, d]
+            if _is_valid_quadruple(
+                src_pts[indices], eps
+            ) and _is_valid_quadruple(dst_pts[indices], eps):
+                return True
+
+    return False
 
 
 def _is_collinear_three(a, b, c, eps):
@@ -371,16 +370,3 @@ def _is_collinear_three(a, b, c, eps):
         abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
         <= eps
     )
-
-
-def _is_collinear_set(points: np.ndarray, eps):
-    """Check if a set of 2D points is collinear.
-
-    Uses singular value decomposition (SVD) to determine
-    whether all points lie on a single straight line.
-    """
-    pts = np.array(points)
-    pts -= pts.mean(axis=0)
-    _, s, _ = np.linalg.svd(pts)
-    rank = np.sum(s > eps)
-    return rank < 2
