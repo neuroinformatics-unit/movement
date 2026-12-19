@@ -349,6 +349,28 @@ def test_scale_log(sample_data_2d: xr.DataArray):
             id="Rotated and scaled square with \
                   collinear and degenerate points",
         ),
+        pytest.param(
+            np.array(
+                [[1, 1], [0, 0], [2, 0], [2, 2], [0, 2]],
+                dtype=np.float32,
+            ),
+            np.array(
+                [[12, 22], [10, 20], [14, 20], [14, 24], [10, 24]],
+                dtype=np.float32,
+            ),
+            id="Homography with centre point first",
+        ),
+        pytest.param(
+            np.array(
+                [[0, 0], [2, 0], [2, 2], [0, 2], [1, 1]],
+                dtype=np.float32,
+            ),
+            np.array(
+                [[10, 20], [14, 20], [14, 24], [10, 24], [12, 22]],
+                dtype=np.float32,
+            ),
+            id="Homography with centre point last",
+        ),
     ],
 )
 def test_compute_homography_transform_happy_path(
