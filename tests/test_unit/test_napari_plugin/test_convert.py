@@ -6,7 +6,7 @@ import pytest
 import xarray as xr
 from pandas.testing import assert_frame_equal
 
-from movement.io import save_poses
+from movement.io import save_dataset, save_poses
 from movement.napari.convert import ds_to_napari_layers, napari_layers_to_ds
 
 
@@ -333,6 +333,65 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
         reconstructed_ds,
         _nan_confidence_at_nan_pos(ds),
     )
+
+
+@pytest.mark.parametrize(
+    ("edit", "keypoint"),
+    [
+        (None, None),
+        ("drag", "centroid"),
+        ("drag", "left"),
+        ("delete", "centroid"),
+        ("delete", "left"),
+    ],
+)
+def test_individual_confidence_round_trip(
+    edit,
+    keypoint,
+    valid_poses_dataset_with_individual_wise_confidence,
+    tmp_path,
+    loaded_data_loader,
+    move_point,
+    remove_point,
+):
+    """Test individual-wise confidence with and without napari edits."""
+    ds = valid_poses_dataset_with_individual_wise_confidence.copy(deep=True)
+    individual = "id_0"
+    # The loader hides this individual for one frame, but its original
+    # detection score still exists.
+    ds.position.loc[{"time": 0, "individual": individual}] = np.nan
+    filepath = tmp_path / "poses.nc"
+    save_dataset(ds, filepath)
+    loader = loaded_data_loader(
+        filepath, ds.assign_attrs(source_software="movement")
+    )
+
+    frame = 1
+    expected = ds.confidence.copy(deep=True)
+    if edit == "drag":
+        move_point(
+            loader,
+            frame=frame,
+            keypoint=keypoint,
+            individual=individual,
+            new_y=100,
+            new_x=200,
+        )
+    elif edit == "delete":
+        remove_point(
+            loader, frame=frame, keypoint=keypoint, individual=individual
+        )
+    if edit is not None:
+        expected.loc[{"time": frame, "individual": individual}] = np.nan
+
+    saved = napari_layers_to_ds(
+        points_as_napari=loader.points_layer.data,
+        properties=loader.points_layer.properties,
+        properties_with_nans=loader.properties,
+        attrs=loader.ds_attrs,
+    )
+
+    xr.testing.assert_identical(saved.confidence, expected)
 
 
 # NaN scenarios shared by the napari-layer round-trip tests below.
