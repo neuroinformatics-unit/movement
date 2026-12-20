@@ -158,13 +158,11 @@ def interpolate_over_time(
             np.where(missing, n_samples, positions)[::-1], axis=0
         )[::-1]
         gap_length = next_valid - last_valid - 1
-        keep = ~missing | (gap_length <= max_gap)
-        keep_da = xr.DataArray(
-            np.moveaxis(keep, 0, time_axis),
-            dims=data.dims,
-            coords={dim: data.coords[dim] for dim in data.dims},
-        )
-        data_interpolated = data_interpolated.where(keep_da, drop=False)
+        keep = np.moveaxis(~missing | (gap_length <= max_gap), 0, time_axis)
+        if not keep.all():
+            values = data_interpolated.values.copy()
+            values[~keep] = np.nan
+            data_interpolated = data_interpolated.copy(data=values)
     if print_report:
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_interpolated, "output"))
