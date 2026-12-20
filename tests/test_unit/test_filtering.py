@@ -145,6 +145,8 @@ def test_interpolate_over_time_uses_time_coordinate():
     result_limited = interpolate_over_time(da, max_gap=0)
     assert np.isnan(result_limited.isel(time=1).values.item())
     # a positive finite limit allows the single-sample gap to fill, and the
+
+
 # value still follows the time coordinate
 result_allowed = interpolate_over_time(da, max_gap=1)
 assert result_allowed.isel(time=1).values.item() == pytest.approx(10.0)
