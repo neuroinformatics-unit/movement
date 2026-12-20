@@ -2,6 +2,7 @@
 
 from typing import Any, Literal
 
+import numpy as np
 import xarray as xr
 from scipy import signal
 from xarray.core.types import InterpOptions
@@ -136,19 +137,30 @@ def interpolate_over_time(
     )
     if max_gap is not None:
         # Limit filling to gaps of at most ``max_gap`` consecutive NaNs.
-        # The gap limit is detected on the sample index, preserving the
+        # Gap lengths are counted once on the sample index, preserving the
         # documented sample-count semantics of ``max_gap``, while the
-        # interpolated values above follow the ``time`` coordinate.
-        within_gap_limit = data.interpolate_na(
-            dim="time",
-            method=method,
-            use_coordinate=False,
-            max_gap=max_gap + 1,
-            **kwargs,
+        # interpolated values above follow the ``time`` coordinate. Doing
+        # this with a numpy mask avoids a second ``interpolate_na`` pass,
+        # which recomputes the gap lengths across the whole array.
+        time_axis = data.get_axis_num("time")
+        other_axes = tuple(
+            axis for axis in range(data.ndim) if axis != time_axis
         )
-        data_interpolated = data_interpolated.where(
-            data.notnull() | within_gap_limit.notnull()
+        missing = np.isnan(data.values).any(axis=other_axes)
+        # run lengths of consecutive missing samples, via edge detection
+        padded = np.concatenate(([False], missing, [False]))
+        edges = np.flatnonzero(padded[1:] != padded[:-1])
+        starts, ends = edges[0::2], edges[1::2]
+        too_long = ends - starts > max_gap
+        keep = np.ones(missing.shape, dtype=bool)
+        for start, end in zip(starts[too_long], ends[too_long]):
+            keep[start:end] = False
+        keep_da = xr.DataArray(
+            keep,
+            dims=("time",),
+            coords={"time": data.coords["time"]},
         )
+        data_interpolated = data_interpolated.where(keep_da, drop=False)
     if print_report:
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_interpolated, "output"))
