@@ -143,22 +143,26 @@ def interpolate_over_time(
         # this with a numpy mask avoids a second ``interpolate_na`` pass,
         # which recomputes the gap lengths across the whole array.
         time_axis = data.get_axis_num("time")
-        other_axes = tuple(
-            axis for axis in range(data.ndim) if axis != time_axis
+        missing = np.moveaxis(np.isnan(data.values), time_axis, 0)
+        n_samples = missing.shape[0]
+        # For each sample, the index of the nearest valid sample at or
+        # before it, and the nearest valid sample after it, per time series.
+        # A missing sample belongs to a gap of length next - last - 1.
+        positions = np.arange(n_samples).reshape(
+            (n_samples,) + (1,) * (missing.ndim - 1)
         )
-        missing = np.isnan(data.values).any(axis=other_axes)
-        # run lengths of consecutive missing samples, via edge detection
-        padded = np.concatenate(([False], missing, [False]))
-        edges = np.flatnonzero(padded[1:] != padded[:-1])
-        starts, ends = edges[0::2], edges[1::2]
-        too_long = ends - starts > max_gap
-        keep = np.ones(missing.shape, dtype=bool)
-        for start, end in zip(starts[too_long], ends[too_long]):
-            keep[start:end] = False
+        last_valid = np.maximum.accumulate(
+            np.where(missing, -1, positions), axis=0
+        )
+        next_valid = np.minimum.accumulate(
+            np.where(missing, n_samples, positions)[::-1], axis=0
+        )[::-1]
+        gap_length = next_valid - last_valid - 1
+        keep = ~missing | (gap_length <= max_gap)
         keep_da = xr.DataArray(
-            keep,
-            dims=("time",),
-            coords={"time": data.coords["time"]},
+            np.moveaxis(keep, 0, time_axis),
+            dims=data.dims,
+            coords={dim: data.coords[dim] for dim in data.dims},
         )
         data_interpolated = data_interpolated.where(keep_da, drop=False)
     if print_report:
