@@ -339,7 +339,7 @@ def to_sleap_analysis_file(
     dataset will contain default (empty) values.
 
     If ``pad_start_frames`` is False and ``ds`` starts after frame 0, the
-    first frame index is stored in the ``movement_frame_start`` attribute of
+    first frame index is stored in the ``movement_start_frame`` attribute of
     the "tracks" dataset, so that
     :func:`~movement.io.load_poses.from_sleap_file` can restore the original
     time coordinates when loading the file.
@@ -429,20 +429,16 @@ def to_sleap_analysis_file(
     with h5py.File(file, "w") as f:
         for key, val in data_dict.items():
             if isinstance(val, np.ndarray):
-                dataset = f.create_dataset(
+                f.create_dataset(
                     key,
                     data=val,
                     compression="gzip",
                     compression_opts=9,
                 )
-                if (
-                    key == "tracks"
-                    and not pad_start_frames
-                    and first_frame != 0
-                ):
-                    dataset.attrs["movement_frame_start"] = first_frame
             else:
                 f.create_dataset(key, data=val)
+        if not pad_start_frames and first_frame != 0:
+            f["tracks"].attrs["movement_frame_start"] = first_frame
     logger.info(f"Saved poses dataset to {file}.")
 
 
