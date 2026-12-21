@@ -361,13 +361,11 @@ def to_sleap_analysis_file(
     individual_names = ds.individual.values.tolist()
     n_individuals = len(individual_names)
     keypoint_names = ds.keypoint.values.tolist()
-    # Compute frame indices from fps, if set
-    fps = getattr(ds, "fps", None)
-    if fps is not None:
-        frame_idxs = np.rint(ds.time.values * fps).astype(int)
+    # Compute frame indices
+    if ds.time_unit == "seconds":
+        frame_idxs = np.rint(ds.time.values * ds.fps).astype(int)
     else:
         frame_idxs = ds.time.values.astype(int)
-
     first_frame = 0 if pad_start_frames else frame_idxs.min()
     ds_full = ds.assign_coords(time=frame_idxs).reindex(
         time=np.arange(first_frame, frame_idxs.max() + 1)
