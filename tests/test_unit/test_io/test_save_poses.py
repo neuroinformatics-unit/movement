@@ -419,15 +419,25 @@ def test_to_sleap_analysis_file_invalid_dataset(
         save_poses.to_sleap_analysis_file(ds, new_h5_file)
 
 
+@pytest.mark.parametrize(
+    "dataset",
+    [
+        "valid_poses_dataset",
+        "valid_poses_dataset_with_individual_wise_confidence",
+    ],
+)
 @pytest.mark.parametrize("fps", [None, 30])
 def test_to_sleap_analysis_file_with_frame_gaps(
-    valid_poses_dataset, fps, new_h5_file
+    dataset, fps, new_h5_file, request
 ):
-    """Test that saving a dataset with gaps between its frames to a
-    SLEAP analysis file places each frame at its frame index, and fills
-    the missing frames with NaN.
+    """Test that saving a dataset with a non-zero start frame and gaps
+    between its frames to a SLEAP analysis file places each frame
+    relative to the first frame, fills the missing frames with NaN,
+    and that the reloaded dataset has contiguous time coordinates
+    starting at 0.
     """
-    ds = valid_poses_dataset.isel(time=slice(0, None, 2))
+    # Frames 1, 3, 5, 7, 9 -> padded frames 1-9
+    ds = request.getfixturevalue(dataset).isel(time=slice(1, None, 2))
     if fps is not None:
         ds = ds.assign_coords(time=ds.time / fps)
         ds.attrs.update({"fps": fps, "time_unit": "seconds"})
@@ -440,11 +450,19 @@ def test_to_sleap_analysis_file_with_frame_gaps(
         n_frames["track_occupancy"] = f["track_occupancy"].shape[0]
     assert set(n_frames.values()) == {9}
     ds_loaded = load_poses.from_sleap_file(new_h5_file, fps=fps)
-    xr.testing.assert_allclose(
-        ds_loaded.position.isel(time=slice(0, None, 2)),
-        ds.position.transpose(*ds_loaded.position.dims),
+    expected_frames = np.arange(9)
+    np.testing.assert_allclose(
+        ds_loaded.time.values,
+        expected_frames / fps if fps else expected_frames,
     )
-    assert ds_loaded.position.isel(time=slice(1, None, 2)).isnull().all()
+    for var in ["position", "confidence"]:
+        # Original frames 1, 3, ..., 9 are reloaded as frames 0, 2, ..., 8
+        np.testing.assert_allclose(
+            ds_loaded[var].isel(time=slice(0, None, 2)).values,
+            ds[var].transpose(*ds_loaded[var].dims).values,
+        )
+        # Padded frames are NaN
+        assert ds_loaded[var].isel(time=slice(1, None, 2)).isnull().all()
 
 
 nwb_file_expectations_ind = {
