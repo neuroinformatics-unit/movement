@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=59281b74"></script>
+    <script src="../../../_static/documentation_options.js?v=fd509f6d"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -142,7 +142,7 @@
     <img src="../../../_static/movement_favicon.svg" class="logo__image only-dark pst-js-only" alt=""/>
   
   
-    <p class="title logo__title">movement v0.18.1.dev14</p>
+    <p class="title logo__title">movement v0.18.1.dev15</p>
   
 </a></div>
     
@@ -664,6 +664,8 @@
 
     <span class="c1"># Construct the properties DataFrame</span>
     <span class="n">properties</span> <span class="o">=</span> <span class="n">_construct_properties_dataframe</span><span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">tracks</span><span class="o">=</span><span class="n">row_dims</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">ds</span><span class="o">.</span><span class="n">ds_type</span> <span class="o">==</span> <span class="s2">"poses"</span> <span class="ow">and</span> <span class="s2">"keypoint"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ds</span><span class="o">.</span><span class="n">confidence</span><span class="o">.</span><span class="n">dims</span><span class="p">:</span>
+        <span class="n">properties</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"individual_wise_confidence"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
 
     <span class="k">return</span> <span class="n">points_as_napari</span><span class="p">,</span> <span class="n">bboxes_as_napari</span><span class="p">,</span> <span class="n">properties</span></div>
 
@@ -937,19 +939,23 @@
             <span class="n">live_frames</span><span class="o">=</span><span class="n">points_as_napari</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span>
             <span class="n">live_properties</span><span class="o">=</span><span class="n">properties_df</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="n">removed_da</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">loaded_das</span> <span class="o">=</span> <span class="p">(</span>
             <span class="n">properties_with_nans</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">removed</span><span class="o">=</span><span class="n">removed</span><span class="p">)</span>
-            <span class="o">.</span><span class="n">set_index</span><span class="p">([</span><span class="s2">"time"</span><span class="p">,</span> <span class="s2">"keypoint"</span><span class="p">,</span> <span class="s2">"individual"</span><span class="p">])[</span><span class="s2">"removed"</span><span class="p">]</span>
+            <span class="o">.</span><span class="n">set_index</span><span class="p">([</span><span class="s2">"time"</span><span class="p">,</span> <span class="s2">"keypoint"</span><span class="p">,</span> <span class="s2">"individual"</span><span class="p">])[</span>
+                <span class="p">[</span><span class="s2">"confidence"</span><span class="p">,</span> <span class="s2">"position_is_nan"</span><span class="p">,</span> <span class="s2">"removed"</span><span class="p">]</span>
+            <span class="p">]</span>
             <span class="o">.</span><span class="n">to_xarray</span><span class="p">()</span>
             <span class="o">.</span><span class="n">reindex</span><span class="p">(</span>
                 <span class="n">time</span><span class="o">=</span><span class="n">time_coords</span><span class="p">,</span>
                 <span class="n">keypoint</span><span class="o">=</span><span class="n">keypoint_coords</span><span class="p">,</span>
                 <span class="n">individual</span><span class="o">=</span><span class="n">individual_coords</span><span class="p">,</span>
-                <span class="n">fill_value</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
         <span class="c1"># A point counts as edited if it was dragged in napari or removed</span>
-        <span class="n">edited_da</span> <span class="o">=</span> <span class="n">live_das</span><span class="p">[</span><span class="s2">"edited"</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">bool</span><span class="p">)</span> <span class="o">|</span> <span class="n">removed_da</span>
+        <span class="n">edited_da</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">live_das</span><span class="p">[</span><span class="s2">"edited"</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">bool</span><span class="p">)</span>
+            <span class="o">|</span> <span class="n">loaded_das</span><span class="p">[</span><span class="s2">"removed"</span><span class="p">]</span>
+        <span class="p">)</span>
 
         <span class="n">ds</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">Dataset</span><span class="p">(</span>
             <span class="n">data_vars</span><span class="o">=</span><span class="p">{</span>
@@ -980,6 +986,15 @@
                     <span class="s2">"This happens when all points have been removed."</span>
                 <span class="p">)</span>
             <span class="p">)</span>
+        <span class="k">if</span> <span class="n">properties_with_nans</span><span class="o">.</span><span class="n">attrs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"individual_wise_confidence"</span><span class="p">):</span>
+            <span class="c1"># The loaded table contains the original score even for points</span>
+            <span class="c1"># with missing positions. Each keypoint has the same copy.</span>
+            <span class="n">original</span> <span class="o">=</span> <span class="n">loaded_das</span><span class="p">[</span><span class="s2">"confidence"</span><span class="p">]</span><span class="o">.</span><span class="n">isel</span><span class="p">(</span><span class="n">keypoint</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="c1"># Only consider positions visible at load, which have been</span>
+            <span class="c1"># edited (NaN confidence) as changed.</span>
+            <span class="n">changed</span> <span class="o">=</span> <span class="o">~</span><span class="n">loaded_das</span><span class="p">[</span><span class="s2">"position_is_nan"</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">confidence_da</span><span class="o">.</span><span class="n">isnull</span><span class="p">()</span>
+            <span class="n">ds</span><span class="p">[</span><span class="s2">"confidence"</span><span class="p">]</span> <span class="o">=</span> <span class="n">original</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="o">~</span><span class="n">changed</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="s2">"keypoint"</span><span class="p">))</span>
+
         <span class="c1"># Drop `edited` entirely if nothing survived the trim above:</span>
         <span class="c1"># e.g. the only edits were on a keypoint/individual just dropped.</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">ds</span><span class="p">[</span><span class="s2">"edited"</span><span class="p">]</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>

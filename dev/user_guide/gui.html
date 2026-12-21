@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=59281b74"></script>
+    <script src="../_static/documentation_options.js?v=fd509f6d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -145,7 +145,7 @@
     <img src="../_static/movement_favicon.svg" class="logo__image only-dark pst-js-only" alt=""/>
   
   
-    <p class="title logo__title">movement v0.18.1.dev14</p>
+    <p class="title logo__title">movement v0.18.1.dev15</p>
   
 </a></div>
     
@@ -682,9 +682,13 @@ dataset has no keypoint dimension, the individual name is shown instead.</p>
 <p>Hovering with your mouse over a point
 (with the points layer selected) will
 bring up a tooltip containing the properties of that point: the individual and keypoint it represents,
-the point-wise confidence score (provided by the source software),
+the confidence score provided by the source software,
 and the time in seconds (calculated based on the frame number and
 the <code class="docutils literal notranslate"><span class="pre">fps</span></code> value).</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>For datasets with individual-wise confidence, all keypoints of an individual share the same score in the tooltip for each frame.</p>
+</div>
 <p><img alt="napari points tooltip" src="../_images/napari_points_tooltip.png" /></p>
 <p>Using the frame slider at the bottom of the window, you can move through
 the frames of the dataset, and the points and video (if loaded) will update
@@ -823,7 +827,7 @@ always reflect the current keypoint positions.</p>
 <section id="move-keypoints">
 <h4>Move keypoints<a class="headerlink" href="#move-keypoints" title="Link to this heading">#</a></h4>
 <p>To move the selected keypoint(s), drag them to the correct position.
-Moved keypoints are shown as rings. Their confidence is set to <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, because the model’s score no longer applies.</p>
+Moved keypoints are shown as rings. Their confidence is set to <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, since the model’s score no longer applies.</p>
 <p>Once a keypoint is moved, a boolean <code class="docutils literal notranslate"><span class="pre">edited</span></code> property is added to all points in the layer: it is <code class="docutils literal notranslate"><span class="pre">True</span></code> for moved keypoints and <code class="docutils literal notranslate"><span class="pre">False</span></code> for all others. Hover over a point to check: a moved keypoint’s tooltip shows <code class="docutils literal notranslate"><span class="pre">edited:</span> <span class="pre">True</span></code>.</p>
 <video autoplay loop muted playsinline width="100%" aria-label="Dragging a keypoint to a new position, after which it is shown as a ring">
   <source src="../_static/napari_move_keypoints.mp4" type="video/mp4">
@@ -915,7 +919,16 @@ The data is currently saved in <code class="docutils literal notranslate"><span 
 <a class="reference internal" href="movement_dataset.html#target-poses-and-bboxes-dataset"><span class="std std-ref">movement poses dataset</span></a> with:</p>
 <ul class="simple">
 <li><p>the corrected <code class="docutils literal notranslate"><span class="pre">position</span></code> values; removed keypoints are stored as <code class="docutils literal notranslate"><span class="pre">NaN</span></code>;</p></li>
-<li><p>the <code class="docutils literal notranslate"><span class="pre">confidence</span></code> values, with all edited keypoints stored as <code class="docutils literal notranslate"><span class="pre">NaN</span></code>;</p></li>
+<li><p>the <code class="docutils literal notranslate"><span class="pre">confidence</span></code> values, preserving their original dimensions:</p>
+<ul>
+<li><p>point-wise <code class="docutils literal notranslate"><span class="pre">(time,</span> <span class="pre">keypoint,</span> <span class="pre">individual)</span></code>: confidence is set to <code class="docutils literal notranslate"><span class="pre">NaN</span></code> for
+edited keypoints in the edited frame, while all others retain their
+original values;</p></li>
+<li><p>individual-wise <code class="docutils literal notranslate"><span class="pre">(time,</span> <span class="pre">individual)</span></code>: confidence is set to <code class="docutils literal notranslate"><span class="pre">NaN</span></code> for
+individuals with any edited keypoint in the edited frame, while all others retain
+their original values;</p></li>
+</ul>
+</li>
 <li><p>a boolean <code class="docutils literal notranslate"><span class="pre">edited</span></code> data variable, with dimensions
 <code class="docutils literal notranslate"><span class="pre">(time,</span> <span class="pre">keypoint,</span> <span class="pre">individual)</span></code>, storing <code class="docutils literal notranslate"><span class="pre">True</span></code> for every edited keypoint and <code class="docutils literal notranslate"><span class="pre">False</span></code> for all others.</p></li>
 </ul>
