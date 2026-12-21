@@ -137,7 +137,7 @@ or from a [netCDF file](target-netcdf) saved with `movement`
 
 (target-gui-compatible-netcdf)=
 
-Only netCDF files that store a valid
+Only netCDF files that store a valid, 2D, single-view
 [movement dataset](target-poses-and-bboxes-dataset) can be opened in the GUI.
 Practically, this means:
 
@@ -145,13 +145,17 @@ Practically, this means:
 - The data variables, dimensions, and coordinates must satisfy the
   [dataset structure requirements](target-dataset-structure) for that `ds_type`.
   For example, a `poses` dataset must provide both `position` and `confidence`.
+- The data must be 2D, i.e. the `space` coordinates must be `x` and `y`.
+- The required data variables (`position`, `confidence`, and `shape`
+  for `bboxes`) must only have the dimensions `time`, `space`, `individual`,
+  and `keypoint` for `poses`.
 
 
 Below is a small example showing how to save a GUI-compatible
 netCDF file with `movement`:
 
 ```python
-from movement.io import load_dataset
+from movement.io import load_dataset, save_dataset
 from movement.filtering import rolling_filter
 
 ds_orig = load_dataset(
@@ -168,7 +172,7 @@ ds_new["position"] = rolling_filter(
 )
 
 # Save the processed dataset to a netCDF file
-ds_new.to_netcdf("my_data_processed.nc")
+save_dataset(ds_new, "my_data_processed.nc")
 ```
 
 Because `ds_new` is copied from the original dataset, it retains all required
@@ -179,9 +183,9 @@ after processing, as expected.
 
 To load tracked data in `napari`:
 
-1. From the `source software` dropdown menu select the name of the tracking software you used to generate the data (e.g. "DeepLabCut"), or choose "movement (netCDF)".
+1. From the `source software` dropdown menu select the name of the tracking software you used to generate the data (e.g. "DeepLabCut"), or choose "movement" if you are loading a `movement` netCDF file.
 2. Set the `fps` (frames per second) of the video the data refers to. This only changes the time units shown when you hover over a keypoint. An unknown `fps` can be set to `1`, which makes the displayed time equal to the frame index.
-The `fps` option is disabled when loading a netCDF file because the `fps` is directly read from the file's attributes.
+The `fps` option is disabled when loading a `movement` netCDF file, because the `fps` is read from the file's attributes and shown in the box once the file is loaded.
 3. Specify the file containing the tracked data. You can paste the path to the file directly in the text box, or click `Browse` to use the file browser.
 4. Click `Load`.
 
@@ -221,10 +225,13 @@ dataset has no keypoint dimension, the individual name is shown instead.
 Hovering with your mouse over a point
 (with the points layer selected) will
 bring up a tooltip containing the properties of that point: the individual and keypoint it represents,
-the point-wise confidence score (provided by the source software),
+the confidence score provided by the source software,
 and the time in seconds (calculated based on the frame number and
 the `fps` value).
 
+:::{note}
+For datasets with individual-wise confidence, all keypoints of an individual share the same score in the tooltip for each frame.
+:::
 
 ![napari points tooltip](../_static/napari_points_tooltip.png)
 
@@ -391,7 +398,7 @@ always reflect the current keypoint positions.
 #### Move keypoints
 
 To move the selected keypoint(s), drag them to the correct position.
-Moved keypoints are shown as rings. Their confidence is set to `NaN`, because the model's score no longer applies.
+Moved keypoints are shown as rings. Their confidence is set to `NaN`, since the model's score no longer applies.
 
 Once a keypoint is moved, a boolean `edited` property is added to all points in the layer: it is `True` for moved keypoints and `False` for all others. Hover over a point to check: a moved keypoint's tooltip shows `edited: True`.
 
@@ -479,7 +486,13 @@ The saved file contains a valid
 [movement poses dataset](target-poses-and-bboxes-dataset) with:
 
 - the corrected `position` values; removed keypoints are stored as `NaN`;
-- the `confidence` values, with all edited keypoints stored as `NaN`;
+- the `confidence` values, preserving their original dimensions:
+  - point-wise `(time, keypoint, individual)`: confidence is set to `NaN` for
+    edited keypoints in the edited frame, while all others retain their
+    original values;
+  - individual-wise `(time, individual)`: confidence is set to `NaN` for
+    individuals with any edited keypoint in the edited frame, while all others retain
+    their original values;
 - a boolean `edited` data variable, with dimensions
   `(time, keypoint, individual)`, storing `True` for every edited keypoint and `False` for all others.
 
@@ -492,6 +505,12 @@ is kept, with `NaN` values.
 To resume editing later, [load](target-load-tracked-data) the saved
 `.nc` file in the GUI: all previous edits are restored, so you can pick
 up exactly where you left off.
+
+:::{warning}
+Only the data variables listed above are saved. Any other data variables in
+the loaded file (e.g. derived quantities such as speed) are not carried over.
+To avoid losing them, save to a new file rather than overwriting the original.
+:::
 
 :::{tip}
 Because the edits are saved in the `edited` variable, you can use them in

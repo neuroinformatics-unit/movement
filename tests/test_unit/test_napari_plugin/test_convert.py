@@ -6,7 +6,7 @@ import pytest
 import xarray as xr
 from pandas.testing import assert_frame_equal
 
-from movement.io import save_poses
+from movement.io import save_dataset, save_poses
 from movement.napari.convert import ds_to_napari_layers, napari_layers_to_ds
 
 
@@ -112,6 +112,8 @@ def valid_bboxes_confidence_with_all_nan(valid_bboxes_dataset):
     [
         "dataset",
         "dataset_with_nan",
+        "dataset_transposed",
+        "dataset_yx_swapped",
         "confidence_with_some_nan",
         "confidence_with_all_nan",
     ],
@@ -184,6 +186,8 @@ def test_valid_poses_dataset_to_napari_arrays(ds_dataset, request):
     [
         "dataset",
         "dataset_with_nan",
+        "dataset_transposed",
+        "dataset_yx_swapped",
         "confidence_with_some_nan",
         "confidence_with_all_nan",
     ],
@@ -249,20 +253,25 @@ def test_valid_bboxes_dataset_to_napari_arrays(ds_dataset, request):
 
 
 @pytest.mark.parametrize(
-    "ds_name, expected_exception",
+    "ds_name, expected_exception, expected_match",
     [
-        ("not_a_dataset", AttributeError),
-        ("empty_dataset", KeyError),
-        ("missing_var_poses_dataset", AttributeError),
-        ("missing_dim_poses_dataset", KeyError),
+        ("not_a_dataset", AttributeError, None),
+        ("empty_dataset", AttributeError, None),
+        ("missing_var_poses_dataset", AttributeError, None),
+        ("missing_dim_poses_dataset", ValueError, "tame"),
+        ("valid_poses_dataset_3d", ValueError, "2D"),
+        ("valid_poses_dataset_multiview", ValueError, "view"),
     ],
 )
-def test_invalid_poses_to_napari_layers(ds_name, expected_exception, request):
+def test_invalid_poses_to_napari_layers(
+    ds_name, expected_exception, expected_match, request
+):
     """Test that the conversion from movement poses dataset to napari
-    arrays raises the expected error for invalid datasets.
+    arrays raises the expected error for invalid or unsupported
+    (e.g. 3D or multi-view) datasets.
     """
     ds = request.getfixturevalue(ds_name)
-    with pytest.raises(expected_exception):
+    with pytest.raises(expected_exception, match=expected_match):
         ds_to_napari_layers(ds)
 
 
@@ -314,9 +323,7 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
     # the loader widget converts tracks layers to points layer by
     # dropping the track_id column
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
-        drop=True
-    )
+    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
 
     reconstructed_ds = napari_layers_to_ds(
         napari_points, properties, properties_with_nan, attrs=ds.attrs
@@ -326,6 +333,56 @@ def test_valid_poses_roundtrip_napari_layer_to_dataset(ds_dataset, request):
         reconstructed_ds,
         _nan_confidence_at_nan_pos(ds),
     )
+
+
+@pytest.mark.parametrize(
+    ("edit", "keypoint"),
+    [
+        (None, None),
+        ("drag", "centroid"),
+        ("drag", "left"),
+        ("delete", "centroid"),
+        ("delete", "left"),
+    ],
+)
+def test_individual_confidence_round_trip(
+    edit,
+    keypoint,
+    valid_poses_dataset_with_individual_wise_confidence,
+    tmp_path,
+    loaded_data_loader,
+    move_point,
+    remove_point,
+):
+    """Test individual-wise confidence with and without napari edits."""
+    ds = valid_poses_dataset_with_individual_wise_confidence.copy(deep=True)
+    individual = "id_0"
+    # The loader hides this individual for one frame, but its original
+    # detection score still exists.
+    ds.position.loc[{"time": 0, "individual": individual}] = np.nan
+    filepath = tmp_path / "poses.nc"
+    save_dataset(ds, filepath)
+    loader = loaded_data_loader(
+        filepath, ds.assign_attrs(source_software="movement")
+    )
+
+    frame = 1
+    point = {"frame": frame, "keypoint": keypoint, "individual": individual}
+    expected = ds.confidence.copy(deep=True)
+    if edit == "drag":
+        move_point(loader, **point, new_y=100, new_x=200)
+    elif edit == "delete":
+        remove_point(loader, **point)
+    if edit is not None:
+        expected.loc[{"time": frame, "individual": individual}] = np.nan
+
+    saved = napari_layers_to_ds(
+        points_as_napari=loader.points_layer.data,
+        properties=loader.points_layer.properties,
+        properties_with_nans=loader.properties,
+        attrs=loader.ds_attrs,
+    )
+    xr.testing.assert_identical(saved.confidence, expected)
 
 
 # NaN scenarios shared by the napari-layer round-trip tests below.
@@ -536,9 +593,7 @@ def test_dragged_point_round_trip(
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
     properties_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
-        drop=True
-    )
+    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
 
     reconstructed_ds = napari_layers_to_ds(
         napari_points, properties, properties_with_nan, attrs=ds.attrs
@@ -588,9 +643,7 @@ def test_removed_point_round_trip(
     valid_point_mask = ~np.any(np.isnan(napari_tracks[:, 2:4]), axis=1)
     properties_with_nan["position_is_nan"] = ~valid_point_mask
     napari_points = napari_tracks[valid_point_mask, 1:]
-    properties = properties_with_nan.iloc[valid_point_mask].reset_index(
-        drop=True
-    )
+    properties = properties_with_nan.iloc[valid_point_mask].to_dict("list")
 
     reconstructed_ds = napari_layers_to_ds(
         napari_points, properties, properties_with_nan, attrs=ds.attrs

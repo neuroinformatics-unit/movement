@@ -143,7 +143,7 @@ file containing pose or bounding box tracks.
 In some cases, you may encounter or create datasets with extra
 **dimensions**. For example, the
 {func}`movement.io.load_multiview_dataset<movement.io.load.load_multiview_dataset>` function
-creates an additional `views` **dimension**,
+creates an additional `view` **dimension**,
 with the **coordinates** being the names given to each camera view.
 :::
 
@@ -178,7 +178,7 @@ Both poses and bounding boxes datasets in `movement` have associated metadata. T
 Right after loading a `movement` dataset, the following **attributes** are created:
 - `fps`: the number of frames per second in the video (absent if not provided by the user during loading).
 - `time_unit`: the unit of the `time` **coordinates** (either `frames` or `seconds`).
-- `source_software`: the software that produced the pose or bounding box tracks.
+- `source_software`: the software that produced the pose or bounding box tracks (absent if not known, e.g. when creating a dataset from NumPy arrays).
 - `source_file`: the path to the file from which the data were loaded (absent if the dataset was not loaded from a file).
 - `ds_type`: the type of dataset loaded (either `poses` or `bboxes`).
 

@@ -596,10 +596,11 @@ def _ds_to_pose_and_skeletons(
     ]
     skeletons = ndx_pose.Skeletons(skeletons=skeleton_list)
     # Group all PoseEstimationSeries into a PoseEstimation object
+    source_software = ds.attrs.get("source_software")
     description = (
-        f"Estimated positions of {', '.join(keypoints)} for "
-        f"{individual} using {ds.source_software}."
+        f"Estimated positions of {', '.join(keypoints)} for {individual}"
     )
+    description += f" using {source_software}." if source_software else "."
     pose_estimation = ndx_pose.PoseEstimation(
         pose_estimation_series=pose_estimation_series,
         skeleton=skeleton_list[-1],
@@ -608,7 +609,7 @@ def _ds_to_pose_and_skeletons(
             from_multi_individual,
             {
                 "description": description,
-                "source_software": ds.source_software,
+                "source_software": source_software,
             },
         ),
     )

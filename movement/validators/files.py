@@ -10,8 +10,8 @@ from typing import Any, ClassVar, Literal, Protocol
 import h5py
 import jsonschema
 import numpy as np
-import orjson
 import pandas as pd
+import xarray as xr
 from attrs import Attribute, converters, define, field, validators
 from pynwb import NWBFile
 
@@ -22,6 +22,7 @@ from movement.validators._json_schemas import (
     ROI_COLLECTION_SCHEMA,
     ROI_TYPE_TO_GEOMETRY,
 )
+from movement.validators.datasets import DS_TYPE_VALIDATORS
 
 DEFAULT_FRAME_REGEXP = r"(0\d*)\.\w+$"
 JSON_SUFFIX = ".json"
@@ -621,11 +622,11 @@ class ValidVIATracksCSV:
         # validation depends on it
         self._frame_regexp_valid(self.frame_regexp)
 
-        # Read csv as a dataframe
+        # Validate the header before parsing the whole file
+        self._file_contains_valid_header(pd.read_csv(value, nrows=0))
         df = pd.read_csv(value)
 
-        # Run all validation steps
-        self._file_contains_valid_header(df)
+        # Run remaining validation steps
         frame_numbers = self._file_contains_valid_frame_numbers(df)
         x, y, w, h, ids, confidence_values = (
             self._file_contains_tracked_bboxes(df)
@@ -677,7 +678,6 @@ class ValidVIATracksCSV:
 
     def _file_contains_valid_header(self, df: pd.DataFrame):
         """Ensure the VIA tracks .csv file contains the expected header."""
-        # Read CSV once and store for later use
         expected_header = [
             "filename",
             "file_size",
@@ -720,7 +720,7 @@ class ValidVIATracksCSV:
         # Try extracting frame number from the file attributes
         # (returns None if not defined)
         frame_numbers = pd.Series(
-            [orjson.loads(row).get("frame") for row in df["file_attributes"]]
+            [json.loads(row).get("frame") for row in df["file_attributes"]]
         )
 
         # If there is any None in the list, try extracting
@@ -798,8 +798,8 @@ class ValidVIATracksCSV:
             )
         ):
             # Parse dicts
-            shape_attrs = orjson.loads(shape_row)
-            region_attrs = orjson.loads(attr_row)
+            shape_attrs = json.loads(shape_row)
+            region_attrs = json.loads(attr_row)
 
             # Get shape data
             shape_name = shape_attrs.get("name")
@@ -1218,3 +1218,66 @@ class ValidROICollectionGeoJSON:
 
     data: dict = field(init=False, factory=dict)
     """Parsed JSON data from the file, available after validation."""
+
+
+@define
+class ValidMovementNetCDF:
+    """Class for validating movement netCDF (.nc) files.
+
+    The validator ensures that:
+
+    - the file is a valid netCDF (.nc) file, and
+    - the dataset contains the expected dimensions and variables for a
+      ``movement`` dataset.
+
+    Because validation is performed on the dataset opened with
+    ``extra_kwargs``, any kwargs that change what is read (e.g.
+    ``drop_variables`` or ``group``) are taken into account.
+
+    Raises
+    ------
+    ValueError
+        If the file is not a valid netCDF file or does not match the expected
+        structure for a ``movement`` dataset.
+
+    """
+
+    suffixes: ClassVar[set[str]] = {".nc"}
+    """Expected suffix(es) for the file."""
+
+    file: Path = field(
+        converter=Path,
+        validator=_file_validator(permission="r", suffixes=suffixes),
+    )
+    """Path to the movement netCDF (.nc) file to validate."""
+
+    extra_kwargs: dict[str, Any] = field(factory=dict, kw_only=True)
+    """Extra keyword arguments forwarded from the loader and passed to
+    :func:`xarray.open_dataset`."""
+
+    def __attrs_post_init__(self) -> None:
+        """Validate the dimensions and variables of the dataset."""
+        with xr.open_dataset(self.file, **self.extra_kwargs) as ds:
+            # Datasets saved with movement < 0.17.0 used plural dim names
+            legacy_dims = {"keypoints", "individuals"} & set(ds.dims)
+            if legacy_dims:
+                rename_map = {dim: dim[:-1] for dim in sorted(legacy_dims)}
+                raise logger.error(
+                    ValueError(
+                        "The netCDF file uses legacy dimension names "
+                        f"{sorted(legacy_dims)} from movement < 0.17.0. "
+                        "To convert it, open it with xarray.load_dataset, "
+                        f"rename the dimensions with ds.rename({rename_map}), "
+                        "and save it again with "
+                        "movement.io.save.save_dataset."
+                    )
+                )
+            ds_type = ds.attrs.get("ds_type", None)
+            if ds_type not in DS_TYPE_VALIDATORS:
+                raise logger.error(
+                    ValueError(
+                        f"The netCDF file has an unknown 'ds_type' "
+                        f"attribute: {ds_type}."
+                    )
+                )
+            DS_TYPE_VALIDATORS[ds_type].validate(ds)

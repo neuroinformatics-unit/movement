@@ -13,7 +13,6 @@ from unittest.mock import mock_open, patch
 
 import h5py
 import pytest
-import xarray as xr
 from sleap_io.io.slp import read_labels, write_labels
 from sleap_io.model.labels import LabeledFrame, Labels
 
@@ -516,6 +515,31 @@ def via_track_ids_not_unique_per_frame():
     )
 
 
+@pytest.fixture
+def via_non_consecutive_frame_numbers():
+    """Return the content of a VIA tracks .csv file with a single
+    individual tracked in frames 10, 15 and 20.
+
+    The frame numbers neither start at 0 nor are consecutive.
+    As a result, this fixture allows us to test both the offset applied
+    to the frame numbers and the preservation of the gaps between them.
+    """
+    rows = [
+        (
+            f"04.09.2023-04-Right_RE_test_frame_{frame}.png,"
+            "26542080,"
+            f'"{{""clip"":123, ""frame"":{frame}}}",'
+            "1,"
+            "0,"
+            '"{""name"":""rect"",""x"":526.236,""y"":393.281,'
+            '""width"":46,""height"":38}",'
+            '"{""track"":""71""}"'
+        )
+        for frame in [10, 15, 20]
+    ]
+    return via_tracks_csv_file_valid_header + "\n".join(rows)
+
+
 # ---------------- Anipose file fixtures ----------------------------
 @pytest.fixture
 def anipose_csv_file():
@@ -526,49 +550,63 @@ def anipose_csv_file():
 
 
 # ---------------- netCDF file fixtures ----------------------------
-@pytest.fixture(scope="session")
+@pytest.fixture
 def valid_netcdf_file():
     """Return the path to a valid netCDF file."""
     return pytest.DATA_PATHS.get("MOVE_two-mice_octagon.analysis.nc")
 
 
-@pytest.fixture(scope="session")
-def invalid_netcdf_file_missing_confidence(
-    tmp_path_factory, valid_netcdf_file
-):
+@pytest.fixture
+def invalid_netcdf_file_missing_confidence(tmp_path, valid_poses_dataset):
     """Create an invalid 'poses' netCDF file missing the
     'confidence' variable.
     """
-    ds = xr.open_dataset(valid_netcdf_file)
-    del ds["confidence"]
-
-    temp_dir = tmp_path_factory.mktemp("invalid_netcdf")
-    invalid_path = temp_dir / "invalid_file_missing_confidence.nc"
-    ds.to_netcdf(invalid_path)
-    yield str(invalid_path)
+    file_path = tmp_path / "invalid_file_missing_confidence.nc"
+    valid_poses_dataset.drop_vars("confidence").to_netcdf(file_path)
+    return str(file_path)
 
 
-@pytest.fixture(scope="session")
-def unopenable_netcdf_file(tmp_path_factory):
-    """Create a fake .nc file that is just text, causing
-    xr.open_dataset to fail.
-    """
-    temp_dir = tmp_path_factory.mktemp("invalid_netcdf")
-    invalid_path = temp_dir / "unopenable_file.nc"
-    with open(invalid_path, "w") as f:
-        f.write("This is not a real netCDF file")
-    yield str(invalid_path)
-
-
-@pytest.fixture(scope="session")
-def invalid_dstype_netcdf_file(tmp_path_factory, valid_netcdf_file):
+@pytest.fixture
+def invalid_dstype_netcdf_file(tmp_path, valid_poses_dataset):
     """Create a valid netCDF file but with an invalid 'ds_type' attribute."""
-    ds = xr.open_dataset(valid_netcdf_file)
+    ds = valid_poses_dataset.assign_attrs(ds_type="not_a_valid_type")
+    file_path = tmp_path / "invalid_dstype_file.nc"
+    ds.to_netcdf(file_path)
+    return str(file_path)
 
-    ds.attrs["ds_type"] = "not_a_valid_type"
 
-    temp_dir = tmp_path_factory.mktemp("invalid_netcdf")
-    invalid_path = temp_dir / "invalid_dstype_file.nc"
-    ds.to_netcdf(invalid_path)
+@pytest.fixture
+def grouped_netcdf_file(tmp_path, valid_poses_dataset):
+    """Create a netCDF file with 'poses' group containing a valid dataset."""
+    file_path = tmp_path / "grouped_file.nc"
+    valid_poses_dataset.to_netcdf(file_path, group="poses")
+    return str(file_path)
 
-    yield str(invalid_path)
+
+@pytest.fixture
+def legacy_dims_netcdf_file(tmp_path, valid_poses_dataset):
+    """Create a netCDF file with the plural dimension names used by
+    movement < 0.17.0 ("keypoints", "individuals").
+    """
+    ds = valid_poses_dataset.rename(
+        {"keypoint": "keypoints", "individual": "individuals"}
+    )
+    file_path = tmp_path / "legacy_dims_file.nc"
+    ds.to_netcdf(file_path)
+    return str(file_path)
+
+
+@pytest.fixture
+def valid_netcdf_file_3d(tmp_path, valid_poses_dataset_3d):
+    """Create a valid netCDF file containing a 3D poses dataset."""
+    file_path = tmp_path / "poses_3d.nc"
+    valid_poses_dataset_3d.to_netcdf(file_path)
+    return str(file_path)
+
+
+@pytest.fixture
+def valid_netcdf_file_multiview(tmp_path, valid_poses_dataset_multiview):
+    """Create a valid netCDF file containing a multi-view poses dataset."""
+    file_path = tmp_path / "poses_multiview.nc"
+    valid_poses_dataset_multiview.to_netcdf(file_path)
+    return str(file_path)

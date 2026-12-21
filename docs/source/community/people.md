@@ -62,17 +62,17 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
-                <a href="https://github.com/willGraham01">
-                    <img src="https://avatars.githubusercontent.com/u/32364977?v=4" width="100;" alt="willGraham01"/>
-                    <br />
-                    <sub><b>Will Graham</b></sub>
-                </a>
-            </td>
-            <td align="center">
                 <a href="https://github.com/anna-teruel">
                     <img src="https://avatars.githubusercontent.com/u/78961609?v=4" width="100;" alt="anna-teruel"/>
                     <br />
                     <sub><b>Anna Teruel</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/willGraham01">
+                    <img src="https://avatars.githubusercontent.com/u/32364977?v=4" width="100;" alt="willGraham01"/>
+                    <br />
+                    <sub><b>Will Graham</b></sub>
                 </a>
             </td>
 		</tr>
@@ -129,6 +129,13 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/SahilKumar75">
+                    <img src="https://avatars.githubusercontent.com/u/60318530?v=4" width="100;" alt="SahilKumar75"/>
+                    <br />
+                    <sub><b>Sahil Kumar Singh</b></sub>
+                </a>
+            </td>
+            <td align="center">
                 <a href="https://github.com/AlgoFoe">
                     <img src="https://avatars.githubusercontent.com/u/88921846?v=4" width="100;" alt="AlgoFoe"/>
                     <br />
@@ -156,6 +163,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>carlocastoldi</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/animeshsasan">
                     <img src="https://avatars.githubusercontent.com/u/40558191?v=4" width="100;" alt="animeshsasan"/>
@@ -163,8 +172,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>animeshsasan</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/vtushar06">
                     <img src="https://avatars.githubusercontent.com/u/180023952?v=4" width="100;" alt="vtushar06"/>
@@ -177,13 +184,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <img src="https://avatars.githubusercontent.com/u/172371422?v=4" width="100;" alt="SajalDevX"/>
                     <br />
                     <sub><b>Sajal Kumar Jana</b></sub>
-                </a>
-            </td>
-            <td align="center">
-                <a href="https://github.com/SahilKumar75">
-                    <img src="https://avatars.githubusercontent.com/u/60318530?v=4" width="100;" alt="SahilKumar75"/>
-                    <br />
-                    <sub><b>Sahil Kumar Singh</b></sub>
                 </a>
             </td>
             <td align="center">
@@ -298,6 +298,13 @@ This is automatically updated via GitHub Actions and should not be modified.
 		</tr>
 		<tr>
             <td align="center">
+                <a href="https://github.com/devanshc777">
+                    <img src="https://avatars.githubusercontent.com/u/124182405?v=4" width="100;" alt="devanshc777"/>
+                    <br />
+                    <sub><b>Zap777</b></sub>
+                </a>
+            </td>
+            <td align="center">
                 <a href="https://github.com/angkul07">
                     <img src="https://avatars.githubusercontent.com/u/129066458?v=4" width="100;" alt="angkul07"/>
                     <br />
@@ -332,6 +339,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>yvonne0006</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/roaldarbol">
                     <img src="https://avatars.githubusercontent.com/u/25629697?v=4" width="100;" alt="roaldarbol"/>
@@ -339,8 +348,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Mikkel Roald-Arbøl</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/Lauraschwarz">
                     <img src="https://avatars.githubusercontent.com/u/104347948?v=4" width="100;" alt="Lauraschwarz"/>
@@ -376,6 +383,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Kasra-Shirvanian</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/HarshdipSaha">
                     <img src="https://avatars.githubusercontent.com/u/141698575?v=4" width="100;" alt="HarshdipSaha"/>
@@ -383,8 +392,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Harshdip Saha</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/harsh-bhanushali-05">
                     <img src="https://avatars.githubusercontent.com/u/109029538?v=4" width="100;" alt="harsh-bhanushali-05"/>
@@ -420,6 +427,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>CeliaLrt</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/Aniketsy">
                     <img src="https://avatars.githubusercontent.com/u/148300120?v=4" width="100;" alt="Aniketsy"/>
