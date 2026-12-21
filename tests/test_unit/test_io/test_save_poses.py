@@ -427,42 +427,63 @@ def test_to_sleap_analysis_file_invalid_dataset(
     ],
 )
 @pytest.mark.parametrize("fps", [None, 30])
+@pytest.mark.parametrize(
+    "start_frame, pad_start_frames, expected_first_frame",
+    [(1, True, 0), (1, False, 1), (-3, True, -3), (-3, False, -3)],
+)
 def test_to_sleap_analysis_file_with_frame_gaps(
-    dataset, fps, new_h5_file, request
+    dataset,
+    fps,
+    start_frame,
+    pad_start_frames,
+    expected_first_frame,
+    new_h5_file,
+    request,
 ):
-    """Test that saving a dataset with a non-zero start frame and gaps
-    between its frames to a SLEAP analysis file places each frame
-    relative to the first frame, fills the missing frames with NaN,
-    and that the reloaded dataset has contiguous time coordinates
-    starting at 0.
+    """Test that saving a dataset with gaps between its frames to a
+    SLEAP analysis file fills the missing frames with NaN (from frame 0
+    if ``pad_start_frames`` is True and the dataset starts after frame 0,
+    otherwise from the first frame), and that the reloaded dataset has
+    contiguous time coordinates with each original frame at its frame
+    index.
     """
-    # Frames 1, 3, 5, 7, 9 -> padded frames 1-9
-    ds = request.getfixturevalue(dataset).isel(time=slice(1, None, 2))
+    # Keep every other frame and relabel them as frames start_frame,
+    # start_frame + 2, ...
+    original_frames = np.arange(start_frame, start_frame + 10, 2)
+    ds = (
+        request.getfixturevalue(dataset)
+        .isel(time=slice(0, None, 2))
+        .assign_coords(time=original_frames)
+    )
     if fps is not None:
         ds = ds.assign_coords(time=ds.time / fps)
         ds.attrs.update({"fps": fps, "time_unit": "seconds"})
-    save_poses.to_sleap_analysis_file(ds, new_h5_file)
+    save_poses.to_sleap_analysis_file(
+        ds, new_h5_file, pad_start_frames=pad_start_frames
+    )
+    expected_frames = np.arange(expected_first_frame, original_frames[-1] + 1)
+    is_original = np.isin(expected_frames, original_frames)
     with h5py.File(new_h5_file, "r") as f:
         n_frames = {
             key: f[key].shape[-1]
             for key in ["tracks", "point_scores", "instance_scores"]
         }
         n_frames["track_occupancy"] = f["track_occupancy"].shape[0]
-    assert set(n_frames.values()) == {9}
+        assert set(n_frames.values()) == {len(expected_frames)}
+        # No individuals are present in padded frames
+        assert not f["track_occupancy"][~is_original].any()
     ds_loaded = load_poses.from_sleap_file(new_h5_file, fps=fps)
-    expected_frames = np.arange(9)
     np.testing.assert_allclose(
         ds_loaded.time.values,
         expected_frames / fps if fps else expected_frames,
     )
     for var in ["position", "confidence"]:
-        # Original frames 1, 3, ..., 9 are reloaded as frames 0, 2, ..., 8
         np.testing.assert_allclose(
-            ds_loaded[var].isel(time=slice(0, None, 2)).values,
+            ds_loaded[var].isel(time=is_original).values,
             ds[var].transpose(*ds_loaded[var].dims).values,
         )
         # Padded frames are NaN
-        assert ds_loaded[var].isel(time=slice(1, None, 2)).isnull().all()
+        assert ds_loaded[var].isel(time=~is_original).isnull().all()
 
 
 nwb_file_expectations_ind = {

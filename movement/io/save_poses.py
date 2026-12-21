@@ -291,7 +291,11 @@ def to_lp_file(
 
 
 @register_writer("SLEAP", ds_type="poses", suffixes={".h5"})
-def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
+def to_sleap_analysis_file(
+    ds: xr.Dataset,
+    file: str | Path,
+    pad_start_frames: bool = True,
+) -> None:
     """Save a ``movement`` dataset to a SLEAP analysis file.
 
     Parameters
@@ -301,6 +305,15 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
         and associated metadata.
     file
         Path to the file to save the poses to. File extension must be .h5.
+    pad_start_frames
+        If ``ds`` starts after frame 0, whether to include the frames
+        before it, filled with NaN, so that row *i* of each array
+        corresponds to video frame *i*. Defaults to True. If False, the
+        output starts at the first frame in ``ds``.
+        Frames missing between the first and last frames in ``ds`` are
+        always included and filled with NaN. Unlike ``all_frames=True`` in
+        ``sleap-io`` [1]_, no frames are included after the last frame in
+        ``ds``, as the video length is unknown.
 
     Notes
     -----
@@ -308,7 +321,7 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
     SLEAP .h5 analysis files):
     "track_names", "node_names", "tracks", "track_occupancy", "point_scores",
     "instance_scores", "tracking_scores", "labels_path", "edge_names",
-    "edge_inds", "video_path", "video_ind", "provenance" [1]_.
+    "edge_inds", "video_path", "video_ind", "provenance" [2]_.
     However, only "track_names", "node_names", "tracks" and "track_occupancy"
     are guaranteed to contain data extracted from the input dataset.
     For confidence scores, only one of "point_scores" or "instance_scores"
@@ -325,18 +338,35 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
     The other attributes and data variables that are not present in the input
     dataset will contain default (empty) values.
 
+    If the output does not start at frame 0, the first frame index is
+    stored in the ``movement_start_frame`` attribute of the "tracks"
+    dataset, so that :func:`~movement.io.load_poses.from_sleap_file` can
+    restore the original time coordinates when loading the file.
+
     References
     ----------
-    .. [1] https://docs.sleap.ai/latest/api/info/write_tracking_h5/#sleap.info.write_tracking_h5
+    .. [1] https://io.sleap.ai/latest/formats/#sleap_io.io.main.save_analysis_h5
+    .. [2] https://docs.sleap.ai/latest/api/info/write_tracking_h5/#sleap.info.write_tracking_h5
 
     Examples
     --------
+    Export a ``movement`` poses dataset as a SLEAP analysis file. If the
+    data does not start at frame 0, the output is padded with NaN from
+    frame 0, so that row *i* corresponds to video frame *i*:
+
     >>> from movement.io import save_poses, load_poses
     >>> ds = load_poses.from_dlc_file("path/to/file.h5")
     >>> save_poses.to_sleap_analysis_file(
     ...     ds, "/path/to/file_sleap.analysis.h5"
     ... )
 
+    Export a ``movement`` poses dataset as a SLEAP analysis file, starting
+    at the first frame in ``ds`` without padding. This avoids writing many
+    rows of NaN when the data starts late in a long video:
+
+    >>> save_poses.to_sleap_analysis_file(
+    ...     ds, "/path/to/file_sleap.analysis.h5", pad_start_frames=False
+    ... )
     """
     ds = _remove_unoccupied_tracks(ds)
     # Target shapes:
@@ -354,8 +384,11 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
         frame_idxs = np.rint(ds.time.values * ds.fps).astype(int)
     else:
         frame_idxs = ds.time.values.astype(int)
+    first_frame = (
+        min(0, frame_idxs.min()) if pad_start_frames else frame_idxs.min()
+    )
     ds_full = ds.assign_coords(time=frame_idxs).reindex(
-        time=np.arange(frame_idxs.min(), frame_idxs.max() + 1)
+        time=np.arange(first_frame, frame_idxs.max() + 1)
     )
     n_frames = ds_full.sizes["time"]
     # Mask denoting which individuals are present in each frame
@@ -405,6 +438,8 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
                 )
             else:
                 f.create_dataset(key, data=val)
+        if first_frame != 0:
+            f["tracks"].attrs["movement_start_frame"] = first_frame
     logger.info(f"Saved poses dataset to {file}.")
 
 
