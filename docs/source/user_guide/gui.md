@@ -225,10 +225,13 @@ dataset has no keypoint dimension, the individual name is shown instead.
 Hovering with your mouse over a point
 (with the points layer selected) will
 bring up a tooltip containing the properties of that point: the individual and keypoint it represents,
-the point-wise confidence score (provided by the source software),
+the confidence score provided by the source software,
 and the time in seconds (calculated based on the frame number and
 the `fps` value).
 
+:::{note}
+For datasets with individual-wise confidence, all keypoints of an individual share the same score in the tooltip for each frame.
+:::
 
 ![napari points tooltip](../_static/napari_points_tooltip.png)
 
@@ -395,7 +398,7 @@ always reflect the current keypoint positions.
 #### Move keypoints
 
 To move the selected keypoint(s), drag them to the correct position.
-Moved keypoints are shown as rings. Their confidence is set to `NaN`, because the model's score no longer applies.
+Moved keypoints are shown as rings. Their confidence is set to `NaN`, since the model's score no longer applies.
 
 Once a keypoint is moved, a boolean `edited` property is added to all points in the layer: it is `True` for moved keypoints and `False` for all others. Hover over a point to check: a moved keypoint's tooltip shows `edited: True`.
 
@@ -483,7 +486,13 @@ The saved file contains a valid
 [movement poses dataset](target-poses-and-bboxes-dataset) with:
 
 - the corrected `position` values; removed keypoints are stored as `NaN`;
-- the `confidence` values, with all edited keypoints stored as `NaN`;
+- the `confidence` values, preserving their original dimensions:
+  - point-wise `(time, keypoint, individual)`: confidence is set to `NaN` for
+    edited keypoints in the edited frame, while all others retain their
+    original values;
+  - individual-wise `(time, individual)`: confidence is set to `NaN` for
+    individuals with any edited keypoint in the edited frame, while all others retain
+    their original values;
 - a boolean `edited` data variable, with dimensions
   `(time, keypoint, individual)`, storing `True` for every edited keypoint and `False` for all others.
 
