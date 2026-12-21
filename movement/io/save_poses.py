@@ -438,7 +438,7 @@ def to_sleap_analysis_file(
             else:
                 f.create_dataset(key, data=val)
         if not pad_start_frames and first_frame != 0:
-            f["tracks"].attrs["movement_frame_start"] = first_frame
+            f["tracks"].attrs["movement_start_frame"] = first_frame
     logger.info(f"Saved poses dataset to {file}.")
 
 

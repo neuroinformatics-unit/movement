@@ -685,9 +685,9 @@ def _ds_from_sleap_analysis_file(file: Path, fps: float | None) -> xr.Dataset:
         # Transpose to shape: (n_frames, n_space, n_keypoints, n_tracks)
         tracks_dataset = f["tracks"]
         tracks = tracks_dataset[:].transpose(3, 1, 2, 0)
-        frame_start = int(tracks_dataset.attrs.get("movement_frame_start", 0))
+        start_frame = int(tracks_dataset.attrs.get("movement_start_frame", 0))
         frame_array = np.arange(
-            frame_start, frame_start + tracks.shape[0]
+            start_frame, start_frame + tracks.shape[0]
         ).reshape(-1, 1)
         # Create an array of NaNs for the confidence scores
         scores = np.full(tracks.shape[:1] + tracks.shape[2:], np.nan)
