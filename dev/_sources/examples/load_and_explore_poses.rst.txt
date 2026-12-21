@@ -215,7 +215,7 @@ using ``xarray``'s built-in plotting methods:
  .. code-block:: none
 
 
-    <xarray.plot.facetgrid.FacetGrid object at 0x7f5bdbdcb770>
+    <xarray.plot.facetgrid.FacetGrid object at 0x7fcf80bf7770>
 
 
 
@@ -246,7 +246,7 @@ for all individuals:
  .. code-block:: none
 
 
-    <xarray.plot.facetgrid.FacetGrid object at 0x7f5bdc00f390>
+    <xarray.plot.facetgrid.FacetGrid object at 0x7fcf809c7390>
 
 
 
@@ -282,7 +282,7 @@ visualisations, like :func:`plot_centroid_trajectory()\
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.566 seconds)
+   **Total running time of the script:** (0 minutes 0.756 seconds)
 
 
 .. _sphx_glr_download_examples_load_and_explore_poses.py:

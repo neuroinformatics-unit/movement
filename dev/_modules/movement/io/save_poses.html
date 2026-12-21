@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../../_static/documentation_options.js?v=6ed0911e"></script>
+    <script src="../../../_static/documentation_options.js?v=86ca32dc"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -142,7 +142,7 @@
     <img src="../../../_static/movement_favicon.svg" class="logo__image only-dark pst-js-only" alt=""/>
   
   
-    <p class="title logo__title">movement v0.18.1.dev17</p>
+    <p class="title logo__title">movement v0.18.1.dev18</p>
   
 </a></div>
     
@@ -782,7 +782,11 @@
 <div class="viewcode-block" id="to_sleap_analysis_file">
 <a class="viewcode-back" href="../../../api/movement.io.save_poses.to_sleap_analysis_file.html#movement.io.save_poses.to_sleap_analysis_file">[docs]</a>
 <span class="nd">@register_writer</span><span class="p">(</span><span class="s2">"SLEAP"</span><span class="p">,</span> <span class="n">ds_type</span><span class="o">=</span><span class="s2">"poses"</span><span class="p">,</span> <span class="n">suffixes</span><span class="o">=</span><span class="p">{</span><span class="s2">".h5"</span><span class="p">})</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">to_sleap_analysis_file</span><span class="p">(</span><span class="n">ds</span><span class="p">:</span> <span class="n">xr</span><span class="o">.</span><span class="n">Dataset</span><span class="p">,</span> <span class="n">file</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">to_sleap_analysis_file</span><span class="p">(</span>
+    <span class="n">ds</span><span class="p">:</span> <span class="n">xr</span><span class="o">.</span><span class="n">Dataset</span><span class="p">,</span>
+    <span class="n">file</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">pad_start_frames</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Save a ``movement`` dataset to a SLEAP analysis file.</span>
 
 <span class="sd">    Parameters</span>
@@ -792,6 +796,15 @@
 <span class="sd">        and associated metadata.</span>
 <span class="sd">    file</span>
 <span class="sd">        Path to the file to save the poses to. File extension must be .h5.</span>
+<span class="sd">    pad_start_frames</span>
+<span class="sd">        If ``ds`` starts after frame 0, whether to include the frames</span>
+<span class="sd">        before it, filled with NaN, so that row *i* of each array</span>
+<span class="sd">        corresponds to video frame *i*. Defaults to True. If False, the</span>
+<span class="sd">        output starts at the first frame in ``ds``.</span>
+<span class="sd">        Frames missing between the first and last frames in ``ds`` are</span>
+<span class="sd">        always included and filled with NaN. Unlike ``all_frames=True`` in</span>
+<span class="sd">        ``sleap-io`` [1]_, no frames are included after the last frame in</span>
+<span class="sd">        ``ds``, as the video length is unknown.</span>
 
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
@@ -799,7 +812,7 @@
 <span class="sd">    SLEAP .h5 analysis files):</span>
 <span class="sd">    "track_names", "node_names", "tracks", "track_occupancy", "point_scores",</span>
 <span class="sd">    "instance_scores", "tracking_scores", "labels_path", "edge_names",</span>
-<span class="sd">    "edge_inds", "video_path", "video_ind", "provenance" [1]_.</span>
+<span class="sd">    "edge_inds", "video_path", "video_ind", "provenance" [2]_.</span>
 <span class="sd">    However, only "track_names", "node_names", "tracks" and "track_occupancy"</span>
 <span class="sd">    are guaranteed to contain data extracted from the input dataset.</span>
 <span class="sd">    For confidence scores, only one of "point_scores" or "instance_scores"</span>
@@ -816,18 +829,35 @@
 <span class="sd">    The other attributes and data variables that are not present in the input</span>
 <span class="sd">    dataset will contain default (empty) values.</span>
 
+<span class="sd">    If the output does not start at frame 0, the first frame index is</span>
+<span class="sd">    stored in the ``movement_start_frame`` attribute of the "tracks"</span>
+<span class="sd">    dataset, so that :func:`~movement.io.load_poses.from_sleap_file` can</span>
+<span class="sd">    restore the original time coordinates when loading the file.</span>
+
 <span class="sd">    References</span>
 <span class="sd">    ----------</span>
-<span class="sd">    .. [1] https://docs.sleap.ai/latest/api/info/write_tracking_h5/#sleap.info.write_tracking_h5</span>
+<span class="sd">    .. [1] https://io.sleap.ai/latest/formats/#sleap_io.io.main.save_analysis_h5</span>
+<span class="sd">    .. [2] https://docs.sleap.ai/latest/api/info/write_tracking_h5/#sleap.info.write_tracking_h5</span>
 
 <span class="sd">    Examples</span>
 <span class="sd">    --------</span>
+<span class="sd">    Export a ``movement`` poses dataset as a SLEAP analysis file. If the</span>
+<span class="sd">    data does not start at frame 0, the output is padded with NaN from</span>
+<span class="sd">    frame 0, so that row *i* corresponds to video frame *i*:</span>
+
 <span class="sd">    &gt;&gt;&gt; from movement.io import save_poses, load_poses</span>
 <span class="sd">    &gt;&gt;&gt; ds = load_poses.from_dlc_file("path/to/file.h5")</span>
 <span class="sd">    &gt;&gt;&gt; save_poses.to_sleap_analysis_file(</span>
 <span class="sd">    ...     ds, "/path/to/file_sleap.analysis.h5"</span>
 <span class="sd">    ... )</span>
 
+<span class="sd">    Export a ``movement`` poses dataset as a SLEAP analysis file, starting</span>
+<span class="sd">    at the first frame in ``ds`` without padding. This avoids writing many</span>
+<span class="sd">    rows of NaN when the data starts late in a long video:</span>
+
+<span class="sd">    &gt;&gt;&gt; save_poses.to_sleap_analysis_file(</span>
+<span class="sd">    ...     ds, "/path/to/file_sleap.analysis.h5", pad_start_frames=False</span>
+<span class="sd">    ... )</span>
 <span class="sd">    """</span>
     <span class="n">ds</span> <span class="o">=</span> <span class="n">_remove_unoccupied_tracks</span><span class="p">(</span><span class="n">ds</span><span class="p">)</span>
     <span class="c1"># Target shapes:</span>
@@ -845,8 +875,11 @@
         <span class="n">frame_idxs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">rint</span><span class="p">(</span><span class="n">ds</span><span class="o">.</span><span class="n">time</span><span class="o">.</span><span class="n">values</span> <span class="o">*</span> <span class="n">ds</span><span class="o">.</span><span class="n">fps</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">frame_idxs</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">time</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+    <span class="n">first_frame</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="nb">min</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">frame_idxs</span><span class="o">.</span><span class="n">min</span><span class="p">())</span> <span class="k">if</span> <span class="n">pad_start_frames</span> <span class="k">else</span> <span class="n">frame_idxs</span><span class="o">.</span><span class="n">min</span><span class="p">()</span>
+    <span class="p">)</span>
     <span class="n">ds_full</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">assign_coords</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="n">frame_idxs</span><span class="p">)</span><span class="o">.</span><span class="n">reindex</span><span class="p">(</span>
-        <span class="n">time</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">frame_idxs</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span> <span class="n">frame_idxs</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">time</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">first_frame</span><span class="p">,</span> <span class="n">frame_idxs</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
     <span class="p">)</span>
     <span class="n">n_frames</span> <span class="o">=</span> <span class="n">ds_full</span><span class="o">.</span><span class="n">sizes</span><span class="p">[</span><span class="s2">"time"</span><span class="p">]</span>
     <span class="c1"># Mask denoting which individuals are present in each frame</span>
@@ -896,6 +929,8 @@
                 <span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">f</span><span class="o">.</span><span class="n">create_dataset</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">val</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">first_frame</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">f</span><span class="p">[</span><span class="s2">"tracks"</span><span class="p">]</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"movement_start_frame"</span><span class="p">]</span> <span class="o">=</span> <span class="n">first_frame</span>
     <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Saved poses dataset to </span><span class="si">{</span><span class="n">file</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span></div>
 
 

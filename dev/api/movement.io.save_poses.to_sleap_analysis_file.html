@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=6ed0911e"></script>
+    <script src="../_static/documentation_options.js?v=86ca32dc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -145,7 +145,7 @@
     <img src="../_static/movement_favicon.svg" class="logo__image only-dark pst-js-only" alt=""/>
   
   
-    <p class="title logo__title">movement v0.18.1.dev17</p>
+    <p class="title logo__title">movement v0.18.1.dev18</p>
   
 </a></div>
     
@@ -704,7 +704,7 @@
 <h1>to_sleap_analysis_file<a class="headerlink" href="#to-sleap-analysis-file" title="Link to this heading">#</a></h1>
 <dl class="py function">
 <dt class="sig sig-object py" id="movement.io.save_poses.to_sleap_analysis_file">
-<span class="sig-prename descclassname"><span class="pre">movement.io.save_poses.</span></span><span class="sig-name descname"><span class="pre">to_sleap_analysis_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/movement/io/save_poses.html#to_sleap_analysis_file"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#movement.io.save_poses.to_sleap_analysis_file" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">movement.io.save_poses.</span></span><span class="sig-name descname"><span class="pre">to_sleap_analysis_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pad_start_frames</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/movement/io/save_poses.html#to_sleap_analysis_file"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#movement.io.save_poses.to_sleap_analysis_file" title="Link to this definition">#</a></dt>
 <dd><p>Save a <code class="docutils literal notranslate"><span class="pre">movement</span></code> dataset to a SLEAP analysis file.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -712,6 +712,14 @@
 <li><p><strong>ds</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.xarray.dev/en/stable/generated/xarray.Dataset.html#xarray.Dataset" title="(in xarray v2026.12.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></a></span>) – <code class="docutils literal notranslate"><span class="pre">movement</span></code> dataset containing pose tracks, confidence scores,
 and associated metadata.</p></li>
 <li><p><strong>file</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> | <a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code></a></span>) – Path to the file to save the poses to. File extension must be .h5.</p></li>
+<li><p><strong>pad_start_frames</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span>) – If <code class="docutils literal notranslate"><span class="pre">ds</span></code> starts after frame 0, whether to include the frames
+before it, filled with NaN, so that row <em>i</em> of each array
+corresponds to video frame <em>i</em>. Defaults to True. If False, the
+output starts at the first frame in <code class="docutils literal notranslate"><span class="pre">ds</span></code>.
+Frames missing between the first and last frames in <code class="docutils literal notranslate"><span class="pre">ds</span></code> are
+always included and filled with NaN. Unlike <code class="docutils literal notranslate"><span class="pre">all_frames=True</span></code> in
+<code class="docutils literal notranslate"><span class="pre">sleap-io</span></code> <a class="footnote-reference brackets" href="#id3" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>, no frames are included after the last frame in
+<code class="docutils literal notranslate"><span class="pre">ds</span></code>, as the video length is unknown.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -723,7 +731,7 @@ and associated metadata.</p></li>
 SLEAP .h5 analysis files):
 “track_names”, “node_names”, “tracks”, “track_occupancy”, “point_scores”,
 “instance_scores”, “tracking_scores”, “labels_path”, “edge_names”,
-“edge_inds”, “video_path”, “video_ind”, “provenance” <a class="footnote-reference brackets" href="#id2" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>.
+“edge_inds”, “video_path”, “video_ind”, “provenance” <a class="footnote-reference brackets" href="#id4" id="id2" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a>.
 However, only “track_names”, “node_names”, “tracks” and “track_occupancy”
 are guaranteed to contain data extracted from the input dataset.
 For confidence scores, only one of “point_scores” or “instance_scores”
@@ -739,18 +747,37 @@ file of the dataset is a SLEAP .slp file. Otherwise, it will be an empty
 string.
 The other attributes and data variables that are not present in the input
 dataset will contain default (empty) values.</p>
+<p>If the output does not start at frame 0, the first frame index is
+stored in the <code class="docutils literal notranslate"><span class="pre">movement_start_frame</span></code> attribute of the “tracks”
+dataset, so that <a class="reference internal" href="movement.io.load_poses.from_sleap_file.html#movement.io.load_poses.from_sleap_file" title="movement.io.load_poses.from_sleap_file"><code class="xref py py-func docutils literal notranslate"><span class="pre">from_sleap_file()</span></code></a> can
+restore the original time coordinates when loading the file.</p>
 <p class="rubric">References</p>
 <aside class="footnote-list brackets">
-<aside class="footnote brackets" id="id2" role="doc-footnote">
+<aside class="footnote brackets" id="id3" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">1</a><span class="fn-bracket">]</span></span>
+<p><a class="reference external" href="https://io.sleap.ai/latest/formats/#sleap_io.io.main.save_analysis_h5">https://io.sleap.ai/latest/formats/#sleap_io.io.main.save_analysis_h5</a></p>
+</aside>
+<aside class="footnote brackets" id="id4" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id2">2</a><span class="fn-bracket">]</span></span>
 <p><a class="reference external" href="https://docs.sleap.ai/latest/api/info/write_tracking_h5/#sleap.info.write_tracking_h5">https://docs.sleap.ai/latest/api/info/write_tracking_h5/#sleap.info.write_tracking_h5</a></p>
 </aside>
 </aside>
 <p class="rubric">Examples</p>
+<p>Export a <code class="docutils literal notranslate"><span class="pre">movement</span></code> poses dataset as a SLEAP analysis file. If the
+data does not start at frame 0, the output is padded with NaN from
+frame 0, so that row <em>i</em> corresponds to video frame <em>i</em>:</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">movement.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">save_poses</span><span class="p">,</span> <span class="n">load_poses</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">ds</span> <span class="o">=</span> <span class="n">load_poses</span><span class="o">.</span><span class="n">from_dlc_file</span><span class="p">(</span><span class="s2">"path/to/file.h5"</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">save_poses</span><span class="o">.</span><span class="n">to_sleap_analysis_file</span><span class="p">(</span>
 <span class="gp">... </span>    <span class="n">ds</span><span class="p">,</span> <span class="s2">"/path/to/file_sleap.analysis.h5"</span>
+<span class="gp">... </span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Export a <code class="docutils literal notranslate"><span class="pre">movement</span></code> poses dataset as a SLEAP analysis file, starting
+at the first frame in <code class="docutils literal notranslate"><span class="pre">ds</span></code> without padding. This avoids writing many
+rows of NaN when the data starts late in a long video:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">save_poses</span><span class="o">.</span><span class="n">to_sleap_analysis_file</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">ds</span><span class="p">,</span> <span class="s2">"/path/to/file_sleap.analysis.h5"</span><span class="p">,</span> <span class="n">pad_start_frames</span><span class="o">=</span><span class="kc">False</span>
 <span class="gp">... </span><span class="p">)</span>
 </pre></div>
 </div>
