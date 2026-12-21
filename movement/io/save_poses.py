@@ -306,10 +306,10 @@ def to_sleap_analysis_file(
     file
         Path to the file to save the poses to. File extension must be .h5.
     pad_start_frames
-        If the first frame in ``ds`` is not frame 0, whether to include
-        the frames before it, filled with NaN, so that row *i* of each
-        array corresponds to video frame *i*. Defaults to True. If False,
-        the output starts at the first frame in ``ds``.
+        If ``ds`` starts after frame 0, whether to include the frames
+        before it, filled with NaN, so that row *i* of each array
+        corresponds to video frame *i*. Defaults to True. If False, the
+        output starts at the first frame in ``ds``.
         Frames missing between the first and last frames in ``ds`` are
         always included and filled with NaN. Unlike ``all_frames=True`` in
         ``sleap-io`` [1]_, no frames are included after the last frame in
@@ -338,11 +338,10 @@ def to_sleap_analysis_file(
     The other attributes and data variables that are not present in the input
     dataset will contain default (empty) values.
 
-    If ``pad_start_frames`` is False and ``ds`` starts after frame 0, the
-    first frame index is stored in the ``movement_start_frame`` attribute of
-    the "tracks" dataset, so that
-    :func:`~movement.io.load_poses.from_sleap_file` can restore the original
-    time coordinates when loading the file.
+    If the output does not start at frame 0, the first frame index is
+    stored in the ``movement_start_frame`` attribute of the "tracks"
+    dataset, so that :func:`~movement.io.load_poses.from_sleap_file` can
+    restore the original time coordinates when loading the file.
 
     References
     ----------
@@ -385,7 +384,9 @@ def to_sleap_analysis_file(
         frame_idxs = np.rint(ds.time.values * ds.fps).astype(int)
     else:
         frame_idxs = ds.time.values.astype(int)
-    first_frame = 0 if pad_start_frames else frame_idxs.min()
+    first_frame = (
+        min(0, frame_idxs.min()) if pad_start_frames else frame_idxs.min()
+    )
     ds_full = ds.assign_coords(time=frame_idxs).reindex(
         time=np.arange(first_frame, frame_idxs.max() + 1)
     )
@@ -437,7 +438,7 @@ def to_sleap_analysis_file(
                 )
             else:
                 f.create_dataset(key, data=val)
-        if not pad_start_frames and first_frame != 0:
+        if first_frame != 0:
             f["tracks"].attrs["movement_start_frame"] = first_frame
     logger.info(f"Saved poses dataset to {file}.")
 

@@ -427,26 +427,41 @@ def test_to_sleap_analysis_file_invalid_dataset(
     ],
 )
 @pytest.mark.parametrize("fps", [None, 30])
-@pytest.mark.parametrize("pad_start_frames", [True, False])
+@pytest.mark.parametrize(
+    "start_frame, pad_start_frames, expected_first_frame",
+    [(1, True, 0), (1, False, 1), (-3, True, -3), (-3, False, -3)],
+)
 def test_to_sleap_analysis_file_with_frame_gaps(
-    dataset, fps, pad_start_frames, new_h5_file, request
+    dataset,
+    fps,
+    start_frame,
+    pad_start_frames,
+    expected_first_frame,
+    new_h5_file,
+    request,
 ):
-    """Test that saving a dataset with a non-zero start frame and gaps
-    between its frames to a SLEAP analysis file fills the missing frames
-    with NaN (from frame 0 if ``pad_start_frames`` is True, otherwise
-    from the first frame), and that the reloaded dataset has contiguous
-    time coordinates with each original frame at its frame index.
+    """Test that saving a dataset with gaps between its frames to a
+    SLEAP analysis file fills the missing frames with NaN (from frame 0
+    if ``pad_start_frames`` is True and the dataset starts after frame 0,
+    otherwise from the first frame), and that the reloaded dataset has
+    contiguous time coordinates with each original frame at its frame
+    index.
     """
-    # Frames 1, 3, 5, 7, 9
-    ds = request.getfixturevalue(dataset).isel(time=slice(1, None, 2))
-    original_frames = ds.time.values
+    # Keep every other frame and relabel them as frames start_frame,
+    # start_frame + 2, ...
+    original_frames = np.arange(start_frame, start_frame + 10, 2)
+    ds = (
+        request.getfixturevalue(dataset)
+        .isel(time=slice(0, None, 2))
+        .assign_coords(time=original_frames)
+    )
     if fps is not None:
         ds = ds.assign_coords(time=ds.time / fps)
         ds.attrs.update({"fps": fps, "time_unit": "seconds"})
     save_poses.to_sleap_analysis_file(
         ds, new_h5_file, pad_start_frames=pad_start_frames
     )
-    expected_frames = np.arange(0 if pad_start_frames else 1, 10)
+    expected_frames = np.arange(expected_first_frame, original_frames[-1] + 1)
     is_original = np.isin(expected_frames, original_frames)
     with h5py.File(new_h5_file, "r") as f:
         n_frames = {
