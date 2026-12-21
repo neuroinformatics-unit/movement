@@ -2,6 +2,7 @@
 
 from typing import Any, Literal
 
+import numpy as np
 import xarray as xr
 from scipy import signal
 from xarray.core.types import InterpOptions
@@ -119,6 +120,9 @@ def interpolate_over_time(
 
     Notes
     -----
+    Missing values are interpolated along the ``time`` coordinate, so
+    unevenly spaced samples are weighted by their time separation.
+
     The ``max_gap`` parameter differs slightly from that in
     :meth:`xarray.DataArray.interpolate_na`, in which the gap size
     is defined as the difference between the ``time`` coordinate values
@@ -128,10 +132,37 @@ def interpolate_over_time(
     data_interpolated = data.interpolate_na(
         dim="time",
         method=method,
-        use_coordinate=False,
-        max_gap=max_gap + 1 if max_gap is not None else None,
+        use_coordinate="time",
         **kwargs,
     )
+    if max_gap is not None:
+        # Limit filling to gaps of at most ``max_gap`` consecutive NaNs.
+        # Gap lengths are counted once on the sample index, preserving the
+        # documented sample-count semantics of ``max_gap``, while the
+        # interpolated values above follow the ``time`` coordinate. Doing
+        # this with a numpy mask avoids a second ``interpolate_na`` pass,
+        # which recomputes the gap lengths across the whole array.
+        time_axis = data.get_axis_num("time")
+        missing = np.moveaxis(np.isnan(data.values), time_axis, 0)
+        n_samples = missing.shape[0]
+        # For each sample, the index of the nearest valid sample at or
+        # before it, and the nearest valid sample after it, per time series.
+        # A missing sample belongs to a gap of length next - last - 1.
+        positions = np.arange(n_samples).reshape(
+            (n_samples,) + (1,) * (missing.ndim - 1)
+        )
+        last_valid = np.maximum.accumulate(
+            np.where(missing, -1, positions), axis=0
+        )
+        next_valid = np.minimum.accumulate(
+            np.where(missing, n_samples, positions)[::-1], axis=0
+        )[::-1]
+        gap_length = next_valid - last_valid - 1
+        keep = np.moveaxis(~missing | (gap_length <= max_gap), 0, time_axis)
+        if not keep.all():
+            values = data_interpolated.values.copy()
+            values[~keep] = np.nan
+            data_interpolated = data_interpolated.copy(data=values)
     if print_report:
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_interpolated, "output"))
