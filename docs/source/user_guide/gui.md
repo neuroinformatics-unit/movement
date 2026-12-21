@@ -398,7 +398,7 @@ always reflect the current keypoint positions.
 #### Move keypoints
 
 To move the selected keypoint(s), drag them to the correct position.
-Moved keypoints are shown as rings, and their tooltips show `NaN` for confidence.
+Moved keypoints are shown as rings. Their confidence is set to `NaN`, since the model's score no longer applies.
 
 Once a keypoint is moved, a boolean `edited` property is added to all points in the layer: it is `True` for moved keypoints and `False` for all others. Hover over a point to check: a moved keypoint's tooltip shows `edited: True`.
 
@@ -411,8 +411,8 @@ Once a keypoint is moved, a boolean `edited` property is added to all points in 
 
 To remove the selected keypoint(s), click the ✕ icon in the layer controls
 panel, or press `Delete`, `Backspace`, or `1`.
-Removed keypoints disappear from the viewer. See [Save edits](target-save-edits)
-for how removals affect the exported confidence scores.
+Removed keypoints disappear from the viewer, and their confidence scores are
+set to `NaN`.
 
 <video autoplay loop muted playsinline width="100%" aria-label="Removing selected keypoints, which then disappear from the viewer">
   <source src="../_static/napari_remove_keypoints.mp4" type="video/mp4">
