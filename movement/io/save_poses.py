@@ -354,21 +354,25 @@ def to_sleap_analysis_file(ds: xr.Dataset, file: str | Path) -> None:
         frame_idxs = np.rint(ds.time.values * ds.fps).astype(int)
     else:
         frame_idxs = ds.time.values.astype(int)
-    n_frames = frame_idxs[-1] - frame_idxs[0] + 1
-    pos_x = ds.position.sel(space="x").values
-    # Mask denoting which individuals are present in each frame
-    track_occupancy = (~np.all(np.isnan(pos_x), axis=1)).astype(int)
-    tracks = ds.position.data.transpose(3, 1, 2, 0)
-    point_scores = np.full(
-        (n_individuals, len(keypoint_names), n_frames), np.nan
+    ds_full = ds.assign_coords(time=frame_idxs).reindex(
+        time=np.arange(frame_idxs.min(), frame_idxs.max() + 1)
     )
-    instance_scores = np.full((n_individuals, n_frames), np.nan)
-    tracking_scores = np.full((n_individuals, n_frames), np.nan)
+    n_frames = ds_full.sizes["time"]
+    # Mask denoting which individuals are present in each frame
+    track_occupancy = (
+        ds_full.position.notnull().any(["space", "keypoint"])
+    ).values.astype(int)
+    tracks = ds_full.position.data.transpose(3, 1, 2, 0)
     # Confidence is stored either per keypoint or per individual
-    if "keypoint" in ds.confidence.dims:
-        point_scores = ds.confidence.data.T
+    if "keypoint" in ds_full.confidence.dims:
+        point_scores = ds_full.confidence.data.T
+        instance_scores = np.full((n_individuals, n_frames), np.nan)
     else:
-        instance_scores = ds.confidence.data.T
+        point_scores = np.full(
+            (n_individuals, len(keypoint_names), n_frames), np.nan
+        )
+        instance_scores = ds_full.confidence.data.T
+    tracking_scores = np.full((n_individuals, n_frames), np.nan)
     source_file = ds.attrs.get("source_file")
     labels_path = (
         source_file
