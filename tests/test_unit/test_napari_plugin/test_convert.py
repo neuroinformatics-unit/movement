@@ -367,20 +367,12 @@ def test_individual_confidence_round_trip(
     )
 
     frame = 1
+    point = {"frame": frame, "keypoint": keypoint, "individual": individual}
     expected = ds.confidence.copy(deep=True)
     if edit == "drag":
-        move_point(
-            loader,
-            frame=frame,
-            keypoint=keypoint,
-            individual=individual,
-            new_y=100,
-            new_x=200,
-        )
+        move_point(loader, **point, new_y=100, new_x=200)
     elif edit == "delete":
-        remove_point(
-            loader, frame=frame, keypoint=keypoint, individual=individual
-        )
+        remove_point(loader, **point)
     if edit is not None:
         expected.loc[{"time": frame, "individual": individual}] = np.nan
 
@@ -390,7 +382,6 @@ def test_individual_confidence_round_trip(
         properties_with_nans=loader.properties,
         attrs=loader.ds_attrs,
     )
-
     xr.testing.assert_identical(saved.confidence, expected)
 
 
