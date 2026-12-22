@@ -28,9 +28,7 @@ from movement.napari.meta_widget import MovementMetaWidget
 def orphan_viewer_and_layers(valid_poses_path_and_ds, loaded_data_loader):
     """Return viewer and layers of a loaded dataset whose widget is gc-ed."""
     # Get loader widget
-    # (valid_poses_path_and_ds returns a 2-tuple
-    # (out_path, valid_poses_dataset))
-    loader = loaded_data_loader(*valid_poses_path_and_ds)
+    loader = loaded_data_loader(*valid_poses_path_and_ds())
 
     # Get weak reference to loader widget
     loader_ref = weakref.ref(loader)
@@ -170,7 +168,7 @@ def test_layer_wiring_survives_closing_metawidget(
 
     # Get loader in meta_widget with data loaded
     loader = loaded_data_loader(
-        *valid_poses_path_and_ds,
+        *valid_poses_path_and_ds(),
         loader=meta_widget.findChild(DataLoader),
     )
 

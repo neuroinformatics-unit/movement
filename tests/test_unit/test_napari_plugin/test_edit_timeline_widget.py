@@ -431,7 +431,7 @@ def test_timeline_removals_match_saved_edits(
     Covers points removed in the current session and, after saving and
     reloading the file, points removed in an earlier session.
     """
-    filepath, ds_loaded = valid_poses_path_and_ds
+    filepath, ds_loaded = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_loaded)
     remove_point(loader, frame=2, keypoint="centroid", individual="id_0")
     remove_point(loader, frame=5, keypoint="left", individual="id_1")
@@ -628,7 +628,7 @@ def test_removal_shown_on_timeline_created_after_it(
     created, e.g. when the first edit auto-expands the edit section.
     Reopening a closed timeline is covered in test_meta_widget.py.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
     remove_point(loader, frame=3, keypoint="centroid", individual="id_0")
 

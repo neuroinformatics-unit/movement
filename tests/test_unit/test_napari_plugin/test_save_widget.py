@@ -159,7 +159,7 @@ def test_save_round_trip(
     The ``dialog_name`` without a ".nc" suffix also covers the branch
     that appends it automatically.
     """
-    filepath, ds_loaded = valid_poses_path_and_ds
+    filepath, ds_loaded = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_loaded)
 
     data_saver_widget = DataSaver(loader.viewer)
@@ -187,7 +187,7 @@ def test_save_failure_shows_error(
     mocker,
 ):
     """Test that a failure during saving shows an error notification."""
-    filepath, ds_loaded = valid_poses_path_and_ds
+    filepath, ds_loaded = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_loaded)
 
     data_saver_widget = DataSaver(loader.viewer)

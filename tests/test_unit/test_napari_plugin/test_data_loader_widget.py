@@ -533,7 +533,7 @@ def test_on_load_clicked_with_invalid_file(
     ids=["one_keypoint", "all_keypoints"],
 )
 def test_dimension_slider_with_nans(
-    valid_poses_path_and_ds_with_localised_nans,
+    valid_poses_path_and_ds,
     nan_time_location,
     nan_individuals,
     nan_keypoints,
@@ -554,7 +554,7 @@ def test_dimension_slider_with_nans(
         "individual": nan_individuals,
         "keypoint": nan_keypoints,
     }
-    file_path, ds = valid_poses_path_and_ds_with_localised_nans(nan_location)
+    file_path, ds = valid_poses_path_and_ds(nan_location=nan_location)
 
     # Define the expected frame index with the NaN value
     if nan_location["time"] == "start":
@@ -601,28 +601,42 @@ def test_dimension_slider_with_nans(
     assert viewer.dims.range[0] == full_range
 
 
+# Factory arguments of ``valid_poses_path_and_ds`` for the
+# dimension slider tests
+LONG: dict = {}  # 10 frames
+SHORT = {"n_frames": 5}
+NAN_START = {
+    "nan_location": {
+        "time": "start",
+        "individual": ["id_0", "id_1"],
+        "keypoint": ["centroid", "left", "right"],
+    }
+}
+NAN_END = {
+    "nan_location": {
+        "time": "end",
+        "individual": ["id_0", "id_1"],
+        "keypoint": ["centroid", "left", "right"],
+    }
+}
+
+
 @pytest.mark.parametrize(
-    "list_input_data_files",
-    [
-        ["valid_poses_path_and_ds", "valid_poses_path_and_ds_short"],
-        ["valid_poses_path_and_ds_short", "valid_poses_path_and_ds"],
-    ],
+    "list_input_data",
+    [[LONG, SHORT], [SHORT, LONG]],
     ids=["long_first", "short_first"],
 )
 def test_dimension_slider_multiple_files(
-    list_input_data_files, make_napari_viewer_proxy, request
+    list_input_data, valid_poses_path_and_ds, make_napari_viewer_proxy
 ):
     """Test that the dimension slider is set to the maximum number of frames
     when multiple data layers are loaded.
     """
     # Get the datasets to load (paths and ds)
-    list_paths, list_datasets = [
-        [
-            request.getfixturevalue(file_name)[j]
-            for file_name in list_input_data_files
-        ]
-        for j in range(len(list_input_data_files))
-    ]
+    list_paths, list_datasets = zip(
+        *(valid_poses_path_and_ds(**kwargs) for kwargs in list_input_data),
+        strict=True,
+    )
 
     # Get the maximum number of frames from all datasets
     max_frames = max(ds.sizes["time"] for ds in list_datasets)
@@ -644,60 +658,44 @@ def test_dimension_slider_multiple_files(
 
     # Check the maximum number of frames is the number of frames
     # in the longest dataset
-    _, ds_long = request.getfixturevalue("valid_poses_path_and_ds")
+    _, ds_long = valid_poses_path_and_ds(**LONG)
     assert max_frames == ds_long.sizes["time"]
 
 
 @pytest.mark.parametrize(
-    "list_input_data_files",
+    "list_input_data",
     [
-        [
-            "valid_poses_path_and_ds",
-            "valid_poses_path_and_ds_nan_start",
-        ],  # one with NaNs at the start remains after deletion
-        [
-            "valid_poses_path_and_ds",
-            "valid_poses_path_and_ds_nan_end",
-        ],  # one with NaNs at the end remains after deletion
-        [
-            "valid_poses_path_and_ds",
-            "valid_poses_path_and_ds_nan_start",
-            "valid_poses_path_and_ds_nan_end",
-        ],  # two remain after deletion, with NaNs at the start and end
-        [
-            "valid_poses_path_and_ds",
-            "valid_poses_path_and_ds_short",
-            "valid_poses_path_and_ds_nan_start",
-        ],  # two remain after deletion, the longest one with NaNs at the start
-        [
-            "valid_poses_path_and_ds",
-            "valid_poses_path_and_ds_short",
-            "valid_poses_path_and_ds_nan_end",
-        ],  # two remain after deletion, the longest one with NaNs at the end
+        # one with NaNs at the start remains after deletion
+        [LONG, NAN_START],
+        # one with NaNs at the end remains after deletion
+        [LONG, NAN_END],
+        # two remain after deletion, with NaNs at the start and end
+        [LONG, NAN_START, NAN_END],
+        # two remain after deletion, the longest one with NaNs at the start
+        [LONG, SHORT, NAN_START],
+        # two remain after deletion, the longest one with NaNs at the end
+        [LONG, SHORT, NAN_END],
     ],
 )
 def test_dimension_slider_with_deletion(
-    list_input_data_files,
+    list_input_data,
+    valid_poses_path_and_ds,
     make_napari_viewer_proxy,
-    request,
 ):
     """Test that the dimension slider is set to the correct range of frames
     when loading two point layers, deleting one, and the remaining layer(s)
     have all NaN values at the start or end.
     """
     # Get the input data to load (paths and ds)
-    list_paths, list_datasets = [
-        [
-            request.getfixturevalue(file_name)[j]
-            for file_name in list_input_data_files
-        ]
-        for j in range(2)
-    ]
+    list_paths, list_datasets = zip(
+        *(valid_poses_path_and_ds(**kwargs) for kwargs in list_input_data),
+        strict=True,
+    )
 
     # Check the expected number of datasets have NaN values
     # at the start or end
     expected_datasets_with_nans = sum(
-        ["nan" in file_name for file_name in list_input_data_files]
+        "nan_location" in kwargs for kwargs in list_input_data
     )
     actual_datasets_with_nans = sum(
         [
@@ -1030,7 +1028,7 @@ def test_set_point_symbol_by_edited_no_edited_feature_is_noop(
     """Test that ``_set_point_symbol_by_edited`` leaves symbols unchanged
     when the layer has no ``edited`` feature yet (nothing dragged so far).
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
 
     original_symbol = loader.points_layer.symbol.copy()
@@ -1049,7 +1047,7 @@ def test_on_points_data_changed_ignores_tracks_layer(
     without modifying confidence when `event.source` is not a
     `napari.layers.Points` instance.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
 
     # Get tracks layer data and confidence
@@ -1097,7 +1095,7 @@ def test_on_points_data_changed_ignores_unhandled_action_types(
     ``ActionType.CHANGED`` (completed drag) and ``ActionType.REMOVED``
     (completed removal), are covered elsewhere.
     """
-    filepath, ds_loaded = valid_poses_path_and_ds
+    filepath, ds_loaded = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_loaded)
 
     original_confidence = loader.points_layer.features["confidence"].copy()
@@ -1124,7 +1122,7 @@ def test_on_points_data_changed_syncs_tracks_layer(
     moved point's new (frame, y, x) to the same row in the Tracks
     layer, and leaves every other row untouched.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
 
     original_tracks_data = loader.tracks_layer.data.copy()
@@ -1165,7 +1163,7 @@ def test_on_points_data_changed_preserves_tracks_color_by(
     restores ``color_by`` and the ``*_factorized`` feature right after,
     so both should be unchanged once a drag completes.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
 
     color_by = loader.tracks_layer.color_by
@@ -1196,7 +1194,7 @@ def test_on_points_data_removes_tracks_layer_row(
     ``Points.remove`` by dropping the same row from the companion
     Tracks layer, leaving every other row untouched.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
 
     original_tracks = loader.tracks_layer.data.copy()
@@ -1237,7 +1235,7 @@ def test_on_points_data_changed_consecutive_edits(
     earlier deletion don't affect later lookups (both fixtures look
     points up by frame/keypoint/individual, not raw row index).
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
     n_original = len(loader.tracks_layer.data)
 
@@ -1286,7 +1284,7 @@ def test_update_points_layers_editable_toggles_with_axis_order(
     become non-editable; restoring the default order/2D view should
     make it editable again.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
 
     assert loader.points_layer.editable
@@ -1320,7 +1318,7 @@ def test_on_points_data_changed_second_drag_extends_edited(
     marker symbol is changed to "ring", while untouched points keep the
     default "disc" symbol.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
 
     def drag(indices):

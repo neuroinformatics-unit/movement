@@ -1,3 +1,4 @@
+import itertools
 import string
 from unittest.mock import Mock
 
@@ -20,124 +21,42 @@ def headless_napari_viewer():
 
 @pytest.fixture
 def valid_poses_path_and_ds(valid_poses_dataset, tmp_path):
-    """Return a (path, dataset) pair representing a poses dataset
-    with data for 10 frames.
+    """Return a factory of (path, dataset) pairs for a poses dataset.
 
-    The fixture is derived from the `valid_poses_dataset` fixture.
+    The dataset is derived from the `valid_poses_dataset` fixture, saved to a
+    DLC-csv file.
+
+    The factory accepts optional arguments:
+
+    - ``n_frames``: if given, keep only the first ``n_frames`` frames.
+    - ``nan_location``: a dictionary with ``time`` (one of "start",
+      "middle", "end"), ``individual`` and ``keypoint`` keys specifying
+      which positions to set to NaN, after slicing to ``n_frames``.
     """
-    out_path = tmp_path / "ds.csv"
-    save_poses.to_dlc_file(valid_poses_dataset, out_path)
-    return (out_path, valid_poses_dataset)
+    file_ids = itertools.count()  # Guarantee unique filenames
 
-
-@pytest.fixture
-def valid_poses_path_and_ds_short(valid_poses_dataset, tmp_path):
-    """Return a (path, dataset) pair representing a poses dataset
-    with data for 5 frames.
-
-    The fixture is derived from the `valid_poses_dataset` fixture.
-    """
-    # Modify the dataset to have only 5 frames
-    valid_poses_dataset = valid_poses_dataset.sel(time=slice(0, 5))
-
-    # Export as a DLC-csv file
-    out_path = tmp_path / "ds_short.csv"
-    save_poses.to_dlc_file(
-        valid_poses_dataset, out_path, split_individuals=False
-    )
-
-    return (out_path, valid_poses_dataset)
-
-
-@pytest.fixture
-def valid_poses_path_and_ds_with_localised_nans(valid_poses_dataset, tmp_path):
-    """Return a factory of (path, dataset) pairs representing
-    valid pose datasets with NaN values at specific locations.
-    """
-    # Make a deep-copy of the valid dataset to avoid modifying the
-    # original fixture
-    ds = valid_poses_dataset.copy(deep=True)
-
-    def _valid_poses_path_and_ds_with_localised_nans(
-        nan_location, filename="ds_with_nans.csv"
-    ):
-        """Return a valid poses dataset and corresponding file with NaN values
-        at specific locations.
-
-        The ``nan_location`` parameter is a dictionary that specifies which
-        coordinates to set to NaN.
-
-        The dataset is modified from the `valid_poses_dataset` which represents
-        2 individuals ("id_0" and "id_1") with up to 3 keypoints ("centroid",
-        "left", "right") moving in uniform linear motion for 10 frames in 2D
-        space.
-        """
-        # Express NaN location in time in "time" coordinates
-        if nan_location["time"] == "start":
-            time_point = 0
-        elif nan_location["time"] == "middle":
-            time_point = ds.coords["time"][ds.coords["time"].shape[0] // 2]
-        elif nan_location["time"] == "end":
-            time_point = ds.coords["time"][-1]
-
-        # Set the selected values to NaN
-        ds.position.loc[
-            {
-                "individual": nan_location["individual"],
-                "keypoint": nan_location["keypoint"],
-                "time": time_point,
-            }
-        ] = np.nan
-
-        # Export as a DLC-csv file
-        out_path = tmp_path / filename
-        save_poses.to_dlc_file(ds, out_path, split_individuals=False)
-
+    def _valid_poses_path_and_ds(*, n_frames=None, nan_location=None):
+        ds = valid_poses_dataset.copy(deep=True)
+        if n_frames is not None:
+            ds = ds.isel(time=slice(n_frames))
+        if nan_location is not None:
+            time_index = {
+                "start": 0,
+                "middle": ds.sizes["time"] // 2,
+                "end": -1,
+            }[nan_location["time"]]
+            ds.position.loc[
+                {
+                    "individual": nan_location["individual"],
+                    "keypoint": nan_location["keypoint"],
+                    "time": ds.coords["time"][time_index],
+                }
+            ] = np.nan
+        out_path = tmp_path / f"ds_{next(file_ids)}.csv"
+        save_poses.to_dlc_file(ds, out_path)
         return (out_path, ds)
 
-    return _valid_poses_path_and_ds_with_localised_nans
-
-
-@pytest.fixture
-def valid_poses_path_and_ds_nan_start(
-    valid_poses_path_and_ds_with_localised_nans,
-):
-    """Return a (path, dataset) pair representing a poses dataset
-    with 2 individuals ("id_0" and "id_1") and 3 keypoints
-    ("centroid", "left", "right") moving in uniform linear
-    motion for 10 frames in 2D space, with all NaN values for the
-    first frame.
-    """
-    out_path, ds = valid_poses_path_and_ds_with_localised_nans(
-        {
-            "time": "start",
-            "individual": ["id_0", "id_1"],
-            "keypoint": ["centroid", "left", "right"],
-        },
-        filename="ds_with_nan_start.csv",
-    )
-    return (out_path, ds)
-
-
-@pytest.fixture
-def valid_poses_path_and_ds_nan_end(
-    valid_poses_path_and_ds_with_localised_nans,
-):
-    """Return a (path, dataset) pair representing a poses dataset
-    with 2 individuals ("id_0" and "id_1") and 3 keypoints
-    ("centroid", "left", "right") moving in uniform linear
-    motion for 10 frames in 2D space, with all NaN values for the
-    last frame.
-    """
-    out_path, ds = valid_poses_path_and_ds_with_localised_nans(
-        {
-            "time": "end",
-            "individual": ["id_0", "id_1"],
-            "keypoint": ["centroid", "left", "right"],
-        },
-        filename="ds_with_nan_end.csv",
-    )
-    return (out_path, ds)
+    return _valid_poses_path_and_ds
 
 
 @pytest.fixture
@@ -304,7 +223,7 @@ def loader_with_edited_point(
     valid_poses_path_and_ds, loaded_data_loader, move_point
 ):
     """Return a loaded ``DataLoader`` with one point dragged (edited)."""
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
     move_point(
         loader,
@@ -330,7 +249,7 @@ def loader_with_two_edited_individuals(
     behaviours of
     :class:`~movement.napari.edit_timeline_widget.EditTimelineWidget`.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
     for individual, frame in (("id_0", 2), ("id_1", 2), ("id_1", 5)):
         move_point(

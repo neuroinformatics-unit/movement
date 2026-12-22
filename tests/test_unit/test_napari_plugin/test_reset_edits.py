@@ -258,7 +258,7 @@ def test_reset_all_requires_confirmation(
 
 
 def test_loaded_state_roundtrip(
-    valid_poses_path_and_ds_with_localised_nans,
+    valid_poses_path_and_ds,
     loaded_data_loader,
     move_point,
     remove_point,
@@ -266,8 +266,13 @@ def test_loaded_state_roundtrip(
     """Resetting all edits restores the loaded state on export,
     including originally missing points.
     """
-    missing = {"time": "start", "keypoint": "centroid", "individual": "id_0"}
-    path, ds = valid_poses_path_and_ds_with_localised_nans(missing)
+    path, ds = valid_poses_path_and_ds(
+        nan_location={
+            "time": "start",
+            "keypoint": "centroid",
+            "individual": "id_0",
+        }
+    )
     loader = loaded_data_loader(path, ds)
     points = loader.points_layer
 
@@ -303,7 +308,7 @@ def test_reset_restores_tracks_color_codes(
     valid_poses_path_and_ds, loaded_data_loader
 ):
     """Tracks keep their color codes when a whole individual is restored."""
-    path, ds = valid_poses_path_and_ds
+    path, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(path, ds)
     points, tracks = loader.points_layer, loader.tracks_layer
     color_by = tracks.color_by
@@ -339,7 +344,7 @@ def test_reset_in_docked_widget(
     widget = MovementMetaWidget(viewer)
     qtbot.addWidget(widget)
     loader = widget.findChild(DataLoader)
-    path, ds = valid_poses_path_and_ds
+    path, ds = valid_poses_path_and_ds()
     loaded_data_loader(path, ds, loader=loader)
     points = loader.points_layer
     tracks = points.metadata[wiring.TRACKS_LAYER_KEY]

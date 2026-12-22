@@ -411,7 +411,7 @@ def test_roundtrip_with_offset_time(valid_poses_dataset):
 
 
 # NaN scenarios shared by the napari-layer round-trip tests below.
-# Each entry is passed to ``valid_poses_path_and_ds_with_localised_nans``
+# Each entry is passed to ``valid_poses_path_and_ds``
 # (or is ``None`` for the no-NaN case) to place missing data at a known
 # location.
 NAN_LOCATIONS = [
@@ -438,16 +438,10 @@ NAN_LOCATIONS = [
 def test_napari_layers_to_ds(
     nan_location,
     valid_poses_path_and_ds,
-    valid_poses_path_and_ds_with_localised_nans,
     loaded_data_loader,
 ):
     # Get sample data filepath and dataset
-    if nan_location is None:
-        filepath, ds_loaded = valid_poses_path_and_ds
-    else:
-        filepath, ds_loaded = valid_poses_path_and_ds_with_localised_nans(
-            nan_location
-        )
+    filepath, ds_loaded = valid_poses_path_and_ds(nan_location=nan_location)
 
     # Get loader widget with sample data loaded
     loader = loaded_data_loader(filepath, ds_loaded)
@@ -565,7 +559,6 @@ def test_missing_edited_flags_load_as_false(valid_poses_dataset, dtype):
 def test_edited_pose_napari_layers(
     nan_location,
     valid_poses_path_and_ds,
-    valid_poses_path_and_ds_with_localised_nans,
     loaded_data_loader,
     move_point,
 ):
@@ -577,12 +570,7 @@ def test_edited_pose_napari_layers(
     reconstructs a dataset where the edited point has the new position and
     ``NaN`` confidence.
     """
-    if nan_location is None:
-        filepath, ds_loaded = valid_poses_path_and_ds
-    else:
-        filepath, ds_loaded = valid_poses_path_and_ds_with_localised_nans(
-            nan_location
-        )
+    filepath, ds_loaded = valid_poses_path_and_ds(nan_location=nan_location)
     loader = loaded_data_loader(filepath, ds_loaded)
 
     frame = 2  # safe: not NaN in any parametrize case
@@ -629,7 +617,6 @@ def test_edited_pose_napari_layers(
 def test_dragged_point_round_trip(
     nan_location,
     valid_poses_path_and_ds,
-    valid_poses_path_and_ds_with_localised_nans,
     loaded_data_loader,
     move_point,
 ):
@@ -642,12 +629,7 @@ def test_dragged_point_round_trip(
     losing the ``edited`` flag. This simulates reopening a dataset
     with dragged points in a new napari session.
     """
-    if nan_location is None:
-        filepath, ds_loaded = valid_poses_path_and_ds
-    else:
-        filepath, ds_loaded = valid_poses_path_and_ds_with_localised_nans(
-            nan_location
-        )
+    filepath, ds_loaded = valid_poses_path_and_ds(nan_location=nan_location)
     loader = loaded_data_loader(filepath, ds_loaded)
 
     move_point(
@@ -691,7 +673,6 @@ def test_dragged_point_round_trip(
 def test_removed_point_round_trip(
     nan_location,
     valid_poses_path_and_ds,
-    valid_poses_path_and_ds_with_localised_nans,
     loaded_data_loader,
 ):
     """Test that a removed point keeps ``edited=True`` over a round trip.
@@ -701,12 +682,7 @@ def test_removed_point_round_trip(
     absent from the live layer, so its flag must come from the loaded
     features rather than from the live ones.
     """
-    if nan_location is None:
-        filepath, ds_loaded = valid_poses_path_and_ds
-    else:
-        filepath, ds_loaded = valid_poses_path_and_ds_with_localised_nans(
-            nan_location
-        )
+    filepath, ds_loaded = valid_poses_path_and_ds(nan_location=nan_location)
     loader = loaded_data_loader(filepath, ds_loaded)
     points, features = _remove_points(
         loader,
@@ -797,7 +773,6 @@ def test_removed_pose_napari_layers_restores_nans(
     nan_location,
     removal_selector,
     valid_poses_path_and_ds,
-    valid_poses_path_and_ds_with_localised_nans,
     loaded_data_loader,
 ):
     """Test partial removal of napari points across a keypoint,
@@ -812,12 +787,7 @@ def test_removed_pose_napari_layers_restores_nans(
     that's already missing. Removed points are marked ``edited=True``;
     pre-existing NaNs are not, since they were never real data.
     """
-    if nan_location is None:
-        filepath, ds_expected = valid_poses_path_and_ds
-    else:
-        filepath, ds_expected = valid_poses_path_and_ds_with_localised_nans(
-            nan_location
-        )
+    filepath, ds_expected = valid_poses_path_and_ds(nan_location=nan_location)
     loader = loaded_data_loader(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
     points, features = _remove_points(loader, target)
@@ -880,7 +850,7 @@ def test_removed_point_marked_edited(
     flag from the point's confidence value instead: it was real before
     removal, and is missing (reconstructed as NaN) afterwards.
     """
-    filepath, ds_expected = valid_poses_path_and_ds
+    filepath, ds_expected = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_expected)
 
     removed_point = {
@@ -941,7 +911,7 @@ def test_removed_pose_napari_layers_drops_empty_coord(
     with no data anywhere -- ``napari_layers_to_ds`` drops it from the
     dataset rather than keeping it as an all-NaN coordinate.
     """
-    filepath, ds_expected = valid_poses_path_and_ds
+    filepath, ds_expected = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
     points, features = _remove_points(loader, target)

@@ -294,7 +294,7 @@ def meta_widget_with_loaded_poses(
     viewer = make_napari_viewer_proxy()
     meta_widget = MovementMetaWidget(viewer)
     loader = meta_widget.findChild(DataLoader)
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loaded_data_loader(filepath, ds, loader=loader)
     return meta_widget, loader.points_layer
 
