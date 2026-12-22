@@ -15,7 +15,7 @@ can be closed).
 
 import warnings
 from functools import partial
-from weakref import WeakKeyDictionary, WeakSet
+from weakref import WeakSet
 
 import numpy as np
 import pandas as pd
@@ -26,7 +26,6 @@ from napari.utils.events import Event
 
 from movement.napari.convert import (
     LoadedData,
-    LoadedPointKeys,
     removed_points_mask,
 )
 from movement.napari.layer_styles import EDITED_POINT_SYMBOL, PointsStyle
@@ -100,10 +99,6 @@ def tracks_features(loaded: LoadedData) -> pd.DataFrame:
     return loaded.features.assign(**{f"{feature}_factorized": codes})
 
 
-# Per-layer cache of the loaded point keys used by removed_points
-_LOADED_POINT_KEYS: WeakKeyDictionary = WeakKeyDictionary()
-
-
 def removed_points(layer: Points) -> tuple[np.ndarray, np.ndarray]:
     """Return the frames and individuals of points removed from ``layer``.
 
@@ -128,17 +123,9 @@ def removed_points(layer: Points) -> tuple[np.ndarray, np.ndarray]:
     loaded: LoadedData | None = layer.metadata.get(LOADED_DATA_KEY)
     if loaded is None:
         return np.array([], dtype=int), np.array([], dtype=object)
-    cached = _LOADED_POINT_KEYS.get(layer)
-    if cached is not None and cached[0] is loaded:
-        keys = cached[1]
-    else:
-        keys = LoadedPointKeys.from_features(loaded.features)
-        _LOADED_POINT_KEYS[layer] = (loaded, keys)
-    removed = removed_points_mask(
-        loaded, layer.data[:, 0], layer.features, keys
-    )
+    removed = removed_points_mask(loaded, layer.data[:, 0], layer.features)
     individuals = loaded.features["individual"].to_numpy()
-    return keys.frames[removed], individuals[removed]
+    return loaded.point_keys.frames[removed], individuals[removed]
 
 
 # ---- Callbacks with viewer lifetime --------------------

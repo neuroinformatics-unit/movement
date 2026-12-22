@@ -212,6 +212,11 @@ class LoadedData:
         """Flag the rows of ``data`` with a NaN position."""
         return np.isnan(self.data).any(axis=1)
 
+    @cached_property
+    def point_keys(self) -> "LoadedPointKeys":
+        """Keys matching the loaded points to live napari points."""
+        return LoadedPointKeys.from_features(self.features)
+
 
 @dataclass(frozen=True)
 class LoadedPointKeys:
@@ -279,7 +284,6 @@ def removed_points_mask(
     loaded: LoadedData,
     live_frames: np.ndarray,
     live_features: pd.DataFrame,
-    keys: LoadedPointKeys | None = None,
 ) -> np.ndarray:
     """Flag the loaded points that count as removed.
 
@@ -296,9 +300,6 @@ def removed_points_mask(
     live_features
         Live point features (e.g. napari's ``layer.features``), with the
         identity columns of ``loaded.features``.
-    keys
-        Precomputed keys for ``loaded.features``, to avoid
-        rebuilding them on every call. Built here if not given.
 
     Returns
     -------
@@ -306,12 +307,10 @@ def removed_points_mask(
         Boolean mask, row-aligned with ``loaded.features``.
 
     """
-    if keys is None:
-        keys = LoadedPointKeys.from_features(loaded.features)
     removable = ~loaded.position_is_nan
     if "edited" in loaded.features:
         removable |= loaded.features["edited"].to_numpy(dtype=bool)
-    return removable & ~keys.present(live_frames, live_features)
+    return removable & ~loaded.point_keys.present(live_frames, live_features)
 
 
 def napari_layers_to_ds(
