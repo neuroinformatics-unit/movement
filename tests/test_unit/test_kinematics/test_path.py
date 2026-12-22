@@ -1182,3 +1182,61 @@ def test_path_emax_raises_on_3d(straight_paths_3d):
         ValueError, match="Dimension 'space' must only contain"
     ):
         compute_path_emax(straight_paths_3d)
+
+
+@pytest.mark.parametrize(
+    "positions, expected_length, expected_straightness",
+    [
+        pytest.param(
+            [[0, np.nan], [1, 1], [2, 2]],
+            np.sqrt(2),
+            1.0,
+            id="leading-partial-nan",
+        ),
+        pytest.param(
+            [[0, 0], [np.nan, 4], [3, 4]],
+            5.0,
+            1.0,
+            id="interior-partial-nan",
+        ),
+        pytest.param(
+            [[0, 0], [1, 1], [2, np.nan]],
+            np.sqrt(2),
+            1.0,
+            id="trailing-partial-nan",
+        ),
+        pytest.param(
+            [[np.nan, 0], [1, 1], [2, np.nan]],
+            0.0,
+            np.nan,
+            id="single-valid-position",
+        ),
+        pytest.param(
+            [[np.nan, 0], [1, np.nan], [np.nan, 2]],
+            np.nan,
+            np.nan,
+            id="no-valid-positions",
+            marks=pytest.mark.filterwarnings(
+                "ignore:The result may be unreliable"
+            ),
+        ),
+    ],
+)
+def test_path_metrics_with_partial_nan(
+    positions, expected_length, expected_straightness
+):
+    """Test path metrics when individual coordinates are missing."""
+    data = xr.DataArray(
+        np.asarray(positions, dtype=float),
+        dims=["time", "space"],
+        coords={
+            "time": np.arange(len(positions)),
+            "space": ["x", "y"],
+        },
+    )
+
+    length = compute_path_length(data, nan_warn_threshold=1)
+    straightness = compute_path_straightness(data, nan_warn_threshold=1)
+
+    np.testing.assert_allclose(length.item(), expected_length)
+    np.testing.assert_allclose(straightness.item(), expected_straightness)
