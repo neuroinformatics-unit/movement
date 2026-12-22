@@ -138,3 +138,31 @@ def test_trajectory_multiple_individuals(two_individuals):
         ValueError, match="Only one individual can be selected."
     ):
         plot_centroid_trajectory(two_individuals, individual=["id_0", "id_1"])
+
+
+@pytest.mark.parametrize("color_kwarg", ["c", "color"])
+def test_trajectory_custom_color(one_individual, color_kwarg):
+    """Test that explicit colours override default time colouring."""
+    fig, ax = plot_centroid_trajectory(one_individual, **{color_kwarg: "red"})
+    try:
+        fig.canvas.draw()
+        scatter = ax.collections[0]
+        np.testing.assert_allclose(
+            scatter.get_facecolors(), [[1.0, 0.0, 0.0, 1.0]]
+        )
+        assert scatter.colorbar is None
+    finally:
+        plt.close(fig)
+
+
+def test_trajectory_default_time_color(one_individual):
+    """Test that default time colouring retains its colourbar."""
+    fig, ax = plot_centroid_trajectory(one_individual)
+    try:
+        scatter = ax.collections[0]
+        np.testing.assert_array_equal(
+            scatter.get_array(), one_individual.time.values
+        )
+        assert scatter.colorbar is not None
+    finally:
+        plt.close(fig)
