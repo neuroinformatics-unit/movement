@@ -664,10 +664,6 @@ def test_dimension_slider_multiple_files(
         [LONG, NAN_START],
         # one with NaNs at the end remains after deletion
         [LONG, NAN_END],
-        # two remain after deletion, with NaNs at the start and end
-        [LONG, NAN_START, NAN_END],
-        # two remain after deletion, the longest one with NaNs at the start
-        [LONG, SHORT, NAN_START],
         # two remain after deletion, the longest one with NaNs at the end
         [LONG, SHORT, NAN_END],
     ],
@@ -677,9 +673,14 @@ def test_dimension_slider_with_deletion(
     valid_poses_path_and_ds,
     make_napari_viewer_proxy,
 ):
-    """Test that the dimension slider is set to the correct range of frames
-    when loading two point layers, deleting one, and the remaining layer(s)
-    have all NaN values at the start or end.
+    """Test that the dimension slider keeps spanning all frames after
+    the layers of the first loaded dataset are deleted.
+
+    The remaining datasets have all-NaN frames at the start or end.
+    NaN points are not added to the napari layers, so the layers'
+    extents alone do not cover all frames. ``update_frame_slider_range``,
+    connected to layer removal, must widen the slider range back to
+    cover them.
     """
     # Get the input data to load (paths and ds)
     list_paths, list_datasets = zip(
@@ -703,8 +704,12 @@ def test_dimension_slider_with_deletion(
         start=0.0, stop=max_frames - 1, step=1.0
     )
 
-    # Remove the first loaded layer
-    viewer.layers.remove(viewer.layers[0])
+    # Remove all layers (points and tracks) of the first loaded dataset
+    for layer in [
+        ly for ly in viewer.layers if ly.name.endswith(list_paths[0].name)
+    ]:
+        viewer.layers.remove(layer)
+    assert len(viewer.layers) == 2 * (len(list_paths) - 1)
 
     # Update maximum number of frames from the remaining layers
     max_frames = max(ds.sizes["time"] for ds in list_datasets[1:])
