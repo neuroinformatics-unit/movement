@@ -79,9 +79,10 @@ def plot_centroid_trajectory(
 
     fig, ax = plt.subplots(figsize=(6, 6)) if ax is None else (ax.figure, ax)
     # Merge default plotting args with user-provided kwargs
-    c_provided = "c" in kwargs
+    color_provided = "c" in kwargs or "color" in kwargs
     kwargs = {**DEFAULT_PLOTTING_ARGS, **kwargs}
-    kwargs.setdefault("c", plot_point.time)
+    if not color_provided:
+        kwargs["c"] = plot_point.time
     # Plot the scatter, colouring by time or user-provided colour
     sc = ax.scatter(
         plot_point.sel(space="x"),
@@ -89,7 +90,7 @@ def plot_centroid_trajectory(
         **kwargs,
     )
     # Add 'colorbar' for time dimension if no colour was provided by user
-    if not c_provided:
+    if not color_provided:
         cbar = fig.colorbar(sc, ax=ax, label="Time")
         if cbar.solids is not None:
             cbar.solids.set(alpha=1.0)
