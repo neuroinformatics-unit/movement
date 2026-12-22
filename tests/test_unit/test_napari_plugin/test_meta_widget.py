@@ -128,7 +128,7 @@ def test_show_individuals_enabled_noop_without_a_movement_layer(
     ``_show_individuals_enabled`` fires on every active-layer change,
     but with no movement Points layer left to check for individuals it
     has nothing to enable/disable for and must return early -- without
-    that guard it would crash reading ``.properties`` off ``None``.
+    that guard it would crash reading ``.features`` off ``None``.
     """
     viewer = make_napari_viewer_proxy()
     meta_widget = MovementMetaWidget(viewer)

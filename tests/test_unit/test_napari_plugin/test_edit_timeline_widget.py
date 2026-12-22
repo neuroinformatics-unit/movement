@@ -19,7 +19,7 @@ from movement.napari.edit_timeline_widget import (
 from movement.napari.layer_wiring import removed_points
 from movement.napari.loader_widgets import (
     DATASET_ATTRS_KEY,
-    POINTS_PROPERTIES_KEY,
+    POINTS_FEATURES_KEY,
 )
 
 
@@ -311,12 +311,12 @@ def test_reselecting_the_active_layer_is_a_noop(
     redraw.assert_not_called()
 
 
-def _layer_with_loaded_state(properties, live_rows):
-    """Mock a Points layer whose live rows are a subset of ``properties``."""
+def _layer_with_loaded_state(features, live_rows):
+    """Mock a Points layer whose live rows are a subset of ``features``."""
     return Mock(
-        metadata={POINTS_PROPERTIES_KEY: properties},
+        metadata={POINTS_FEATURES_KEY: features},
         data=np.array([[i, 0.0, 0.0] for i in live_rows]).reshape(-1, 3),
-        features=properties.iloc[live_rows].reset_index(drop=True),
+        features=features.iloc[live_rows].reset_index(drop=True),
     )
 
 
@@ -350,7 +350,7 @@ def test_removed_point_maps_time_to_frame_index(
     removed_before_load = [
         earlier_session and i == removed_idx for i in range(n)
     ]
-    properties = pd.DataFrame(
+    features = pd.DataFrame(
         {
             "time": times,
             "individual": ["id_0"] * n,
@@ -359,7 +359,7 @@ def test_removed_point_maps_time_to_frame_index(
         }
     )
     live_rows = [i for i in range(n) if i != removed_idx]
-    layer = _layer_with_loaded_state(properties, live_rows)
+    layer = _layer_with_loaded_state(features, live_rows)
 
     frames, individuals = removed_points(layer)
 
@@ -379,7 +379,7 @@ def test_removed_points_ignores_points_not_removed(position_is_nan, edited):
     """Dragged points still present, and points missing at load without
     an ``edited`` flag (i.e. never tracked), are not reported as removed.
     """
-    properties = pd.DataFrame(
+    features = pd.DataFrame(
         {
             "time": [0, 1],
             "individual": ["id_0", "id_0"],
@@ -388,7 +388,7 @@ def test_removed_points_ignores_points_not_removed(position_is_nan, edited):
         }
     )
     live_rows = [1] if position_is_nan else [0, 1]
-    layer = _layer_with_loaded_state(properties, live_rows)
+    layer = _layer_with_loaded_state(features, live_rows)
 
     frames, _ = removed_points(layer)
 
@@ -408,8 +408,8 @@ def _saved_removals(layer):
     """
     ds = napari_layers_to_ds(
         points_as_napari=layer.data,
-        properties=layer.properties,
-        properties_with_nans=layer.metadata[POINTS_PROPERTIES_KEY],
+        features=layer.features,
+        features_with_nans=layer.metadata[POINTS_FEATURES_KEY],
         attrs=layer.metadata[DATASET_ATTRS_KEY],
     )
     removed = (ds["edited"] & ds["position"].isnull().all("space")).transpose(
@@ -469,7 +469,7 @@ def test_editing_a_point_defers_a_redraw(
     """A drag or removal on the active layer redraws once Qt catches up.
 
     The redraw is deferred via ``QTimer.singleShot`` so that
-    ``DataLoader``'s own handler (which sets the ``edited`` property
+    ``DataLoader``'s own handler (which sets the ``edited`` feature
     this widget reads) runs first; run the callback synchronously here
     so the test does not need to pump the Qt event loop.
     """
@@ -546,7 +546,7 @@ def test_lanes_collapse_by_frame_or_split_by_individual(
         loader_with_two_edited_individuals.viewer
     )
     n_individuals = len(
-        set(edit_timeline_widget.active_layer.properties["individual"])
+        set(edit_timeline_widget.active_layer.features["individual"])
     )
 
     # Edits are on frames {2, 5}; frame 2 is shared by both individuals.
@@ -591,7 +591,7 @@ def test_bar_colours_follow_display_mode_not_edited_data(
     # Bars must come back as these exact colours
     known = {"id_0": (1.0, 0.0, 0.0, 1.0), "id_1": (0.0, 0.0, 1.0, 1.0)}
     layer.face_color = np.array(
-        [known[ind] for ind in layer.properties["individual"]]
+        [known[ind] for ind in layer.features["individual"]]
     )
     edit_timeline_widget._redraw_bars()
 
@@ -605,13 +605,13 @@ def test_bar_colours_follow_display_mode_not_edited_data(
     assert _bar_colors(edit_timeline_widget) == [single, single]
 
 
-def test_bar_color_lookup_falls_back_without_individual_property(
+def test_bar_color_lookup_falls_back_without_individual_feature(
     loader_with_edited_point,
 ):
     """Falls back to the shared edit colour if there's no individual data."""
     edit_timeline_widget = EditTimelineWidget(loader_with_edited_point.viewer)
     edit_timeline_widget._show_individuals = True
-    edit_timeline_widget.active_layer = Mock(properties={})
+    edit_timeline_widget.active_layer = Mock(features=pd.DataFrame())
 
     color_of = edit_timeline_widget._bar_color_lookup()
 
