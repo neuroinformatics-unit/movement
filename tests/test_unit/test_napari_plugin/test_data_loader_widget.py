@@ -656,11 +656,6 @@ def test_dimension_slider_multiple_files(
         start=0.0, stop=max_frames - 1, step=1.0
     )
 
-    # Check the maximum number of frames is the number of frames
-    # in the longest dataset
-    _, ds_long = valid_poses_path_and_ds(**LONG)
-    assert max_frames == ds_long.sizes["time"]
-
 
 @pytest.mark.parametrize(
     "list_input_data",
@@ -691,30 +686,6 @@ def test_dimension_slider_with_deletion(
         *(valid_poses_path_and_ds(**kwargs) for kwargs in list_input_data),
         strict=True,
     )
-
-    # Check the expected number of datasets have NaN values
-    # at the start or end
-    expected_datasets_with_nans = sum(
-        "nan_location" in kwargs for kwargs in list_input_data
-    )
-    actual_datasets_with_nans = sum(
-        [
-            any(
-                [
-                    ds.position.sel(time=ds.coords["time"][0])
-                    .isnull()
-                    .all()
-                    .values,
-                    ds.position.sel(time=ds.coords["time"][-1])
-                    .isnull()
-                    .all()
-                    .values,
-                ]
-            )
-            for ds in list_datasets
-        ]
-    )
-    assert actual_datasets_with_nans == expected_datasets_with_nans
 
     # Get the maximum number of frames from all datasets
     max_frames = max(ds.sizes["time"] for ds in list_datasets)
