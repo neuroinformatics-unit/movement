@@ -362,7 +362,7 @@ def test_individual_confidence_round_trip(
     remove_point,
 ):
     """Test individual-wise confidence with and without napari edits."""
-    ds = valid_poses_dataset_with_individual_wise_confidence.copy(deep=True)
+    ds = valid_poses_dataset_with_individual_wise_confidence
     individual = "id_0"
     # The loader hides this individual for one frame, but its original
     # detection score still exists.
@@ -483,7 +483,7 @@ def test_added_point_with_stale_time_feature(valid_poses_dataset):
     point may be stale. The reconstructed dataset should place the added
     point's position and confidence at the frame it was added in.
     """
-    ds = valid_poses_dataset.copy(deep=True)
+    ds = valid_poses_dataset
     ds["confidence"].loc[{"keypoint": "centroid", "individual": "id_0"}] = (
         np.linspace(0.1, 1.0, ds.sizes["time"])
     )
@@ -986,7 +986,7 @@ def test_never_detected_keypoint_dropped_on_round_trip(
     It is therefore dropped on conversion back to a dataset, even though
     the user edited nothing. This test documents that behaviour.
     """
-    ds_in = valid_poses_dataset.copy(deep=True)
+    ds_in = valid_poses_dataset
     ds_in.position.loc[{"keypoint": "left"}] = np.nan  # never detected
     filepath = tmp_path / "ds.csv"
     save_poses.to_dlc_file(ds_in, filepath, split_individuals=False)

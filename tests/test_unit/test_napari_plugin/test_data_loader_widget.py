@@ -1331,7 +1331,7 @@ def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
     loaded are shown with the "ring" marker symbol immediately, without
     requiring a fresh drag in this session.
     """
-    ds = valid_poses_dataset.copy(deep=True)
+    ds = valid_poses_dataset
     ds.attrs["source_software"] = "movement"
     ds["edited"] = xr.full_like(ds["confidence"], False, dtype=bool)
     ds["edited"].loc[
