@@ -142,6 +142,22 @@ def sample_features_with_factorized():
     return _sample_features_with_factorized
 
 
+def _point_index(points_layer, frame, keypoint, individual):
+    """Return the row of the point at ``frame`` for a keypoint and individual.
+
+    Matches on the layer's frame column, not the ``time`` feature, which
+    is in seconds when the dataset has an fps.
+    """
+    features = points_layer.features
+    return int(
+        np.flatnonzero(
+            (points_layer.data[:, 0] == frame)
+            & (features["keypoint"] == keypoint).to_numpy()
+            & (features["individual"] == individual).to_numpy()
+        )[0]
+    )
+
+
 @pytest.fixture
 def move_point():
     """Return a factory that simulates a user dragging a single point
@@ -153,13 +169,8 @@ def move_point():
     """
 
     def _move_point(loader, frame, keypoint, individual, new_y, new_x):
-        live_features = loader.points_layer.features
-        edit_idx = int(
-            np.flatnonzero(
-                (live_features["time"] == frame)
-                & (live_features["keypoint"] == keypoint)
-                & (live_features["individual"] == individual)
-            )[0]
+        edit_idx = _point_index(
+            loader.points_layer, frame, keypoint, individual
         )
         loader.points_layer.data[edit_idx, 1] = new_y
         loader.points_layer.data[edit_idx, 2] = new_x
@@ -185,13 +196,8 @@ def remove_point():
     """
 
     def _remove_point(loader, frame, keypoint, individual):
-        live_features = loader.points_layer.features
-        edit_idx = int(
-            np.flatnonzero(
-                (live_features["time"] == frame)
-                & (live_features["keypoint"] == keypoint)
-                & (live_features["individual"] == individual)
-            )[0]
+        edit_idx = _point_index(
+            loader.points_layer, frame, keypoint, individual
         )
         loader.points_layer.remove([edit_idx])
         return edit_idx
