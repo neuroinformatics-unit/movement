@@ -165,9 +165,9 @@ def test_save_round_trip(
     """
     filepath, ds_loaded = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_loaded)
+    points_layer = loader.viewer.layers.selection.active
 
     data_saver_widget = DataSaver(loader.viewer)
-    loader.viewer.layers.selection.active = loader.points_layer
 
     out_path = tmp_path / "roundtrip.nc"
     mocker.patch(
@@ -180,7 +180,7 @@ def test_save_round_trip(
     assert out_path.exists()
     saved_ds = xr.open_dataset(out_path)
     xr.testing.assert_equal(saved_ds, ds_loaded)
-    loaded = loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
+    loaded = points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
     assert saved_ds.attrs == loaded.attrs
 
 
@@ -195,7 +195,6 @@ def test_save_failure_shows_error(
     loader = loaded_data_loader(filepath, ds_loaded)
 
     data_saver_widget = DataSaver(loader.viewer)
-    loader.viewer.layers.selection.active = loader.points_layer
 
     out_path = tmp_path / "roundtrip.nc"
     mocker.patch(

@@ -20,6 +20,7 @@ from qtpy.QtCore import QCoreApplication, QEvent
 
 from movement.napari.layer_wiring import (
     MAX_FRAME_IDX_KEY,
+    MOVEMENT_LAYER_KEY,
     connect_viewer_callbacks,
     on_points_data_changed,
     set_point_symbol_by_edited,
@@ -34,16 +35,13 @@ def orphan_viewer_and_layers(valid_poses_path_and_ds, loaded_data_loader):
     """Return viewer and layers of a loaded dataset whose widget is gc-ed."""
     # Get loader widget
     loader = loaded_data_loader(*valid_poses_path_and_ds())
+    points_layer = loader.viewer.layers.selection.active
+    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
 
     # Get weak reference to loader widget
     loader_ref = weakref.ref(loader)
 
-    # Get associated viewer and layers
-    viewer, points_layer, tracks_layer = (
-        loader.viewer,
-        loader.points_layer,
-        loader.tracks_layer,
-    )
+    viewer = loader.viewer
 
     # Delete widget and run garbage collection, as the
     # napari GUI eventually does after the movement panel is closed.
@@ -205,12 +203,11 @@ def test_layer_wiring_survives_closing_metawidget(
         *valid_poses_path_and_ds(),
         loader=meta_widget.findChild(DataLoader),
     )
+    points_layer = loader.viewer.layers.selection.active
+    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
 
     # Get weak reference to the loader widget
     loader_ref = weakref.ref(loader)
-
-    # Get layers
-    points_layer, tracks_layer = loader.points_layer, loader.tracks_layer
 
     # Close the movement panel, as clicking its "x" does
     viewer.window.remove_dock_widget(dock_widget)
@@ -404,18 +401,18 @@ def test_frame_slider_range_ignores_row_count(headless_napari_viewer, rng):
 
 
 def test_set_point_symbol_by_edited_no_edited_feature_is_noop(
-    valid_poses_path_and_ds, loaded_data_loader
+    valid_poses_path_and_ds, loaded_points_layer
 ):
     """Test that ``_set_point_symbol_by_edited`` leaves symbols unchanged
     when the layer has no ``edited`` feature yet (nothing dragged so far).
     """
     filepath, ds = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds)
+    points_layer = loaded_points_layer(filepath, ds)
 
-    original_symbol = loader.points_layer.symbol.copy()
-    set_point_symbol_by_edited(loader.points_layer)
+    original_symbol = points_layer.symbol.copy()
+    set_point_symbol_by_edited(points_layer)
 
-    np.testing.assert_array_equal(loader.points_layer.symbol, original_symbol)
+    np.testing.assert_array_equal(points_layer.symbol, original_symbol)
 
 
 def test_on_points_data_changed_ignores_tracks_layer(
@@ -465,7 +462,7 @@ def test_on_points_data_changed_ignores_tracks_layer(
     ],
 )
 def test_on_points_data_changed_ignores_unhandled_action_types(
-    action_type, valid_poses_path_and_ds, loaded_data_loader
+    action_type, valid_poses_path_and_ds, loaded_points_layer
 ):
     """Test that only a completed drag changes confidence.
 
@@ -476,25 +473,25 @@ def test_on_points_data_changed_ignores_unhandled_action_types(
     (``ActionType.CHANGED``) are covered elsewhere.
     """
     filepath, ds_loaded = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds_loaded)
+    points_layer = loaded_points_layer(filepath, ds_loaded)
 
-    original_confidence = loader.points_layer.features["confidence"].copy()
+    original_confidence = points_layer.features["confidence"].copy()
 
     mock_event = Mock()
-    mock_event.source = loader.points_layer
+    mock_event.source = points_layer
     mock_event.action = action_type
     mock_event.data_indices = (0,)
 
     on_points_data_changed(mock_event)
 
     pd.testing.assert_series_equal(
-        loader.points_layer.features["confidence"],
+        points_layer.features["confidence"],
         original_confidence,
     )
 
 
 def test_on_points_data_changed_syncs_tracks_layer(
-    valid_poses_path_and_ds, loaded_data_loader, move_point
+    valid_poses_path_and_ds, loaded_points_layer, move_point
 ):
     """Test that dragging a point updates the corresponding Tracks layer.
 
@@ -503,12 +500,13 @@ def test_on_points_data_changed_syncs_tracks_layer(
     layer, and leaves every other row untouched.
     """
     filepath, ds = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds)
+    points_layer = loaded_points_layer(filepath, ds)
+    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
 
-    original_tracks_data = loader.tracks_layer.data.copy()
+    original_tracks_data = tracks_layer.data.copy()
 
     move_point(
-        loader,
+        points_layer,
         frame=5,
         keypoint="centroid",
         individual="id_0",
@@ -517,22 +515,22 @@ def test_on_points_data_changed_syncs_tracks_layer(
     )
 
     # `edited` flags exactly the dragged row; use it to partition rows
-    edited = loader.points_layer.features["edited"]
+    edited = points_layer.features["edited"]
     moved_index = int(np.flatnonzero(edited)[0])
-    new_position = loader.points_layer.data[moved_index]
+    new_position = points_layer.data[moved_index]
 
     # The dragged row is updated to the new position in the Tracks layer...
     np.testing.assert_array_equal(
-        loader.tracks_layer.data[moved_index, 1:], new_position
+        tracks_layer.data[moved_index, 1:], new_position
     )
     # ...while every non-edited row is untouched.
     np.testing.assert_array_equal(
-        loader.tracks_layer.data[~edited], original_tracks_data[~edited]
+        tracks_layer.data[~edited], original_tracks_data[~edited]
     )
 
 
 def test_on_points_data_changed_preserves_tracks_color_by(
-    valid_poses_path_and_ds, loaded_data_loader, move_point
+    valid_poses_path_and_ds, loaded_points_layer, move_point
 ):
     """Test that dragging a point leaves the Tracks layer's colouring intact.
 
@@ -544,13 +542,14 @@ def test_on_points_data_changed_preserves_tracks_color_by(
     so both should be unchanged once a drag completes.
     """
     filepath, ds = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds)
+    points_layer = loaded_points_layer(filepath, ds)
+    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
 
-    color_by = loader.tracks_layer.color_by
-    original_factorized = loader.tracks_layer.features[color_by].copy()
+    color_by = tracks_layer.color_by
+    original_factorized = tracks_layer.features[color_by].copy()
 
     move_point(
-        loader,
+        points_layer,
         frame=5,
         keypoint="centroid",
         individual="id_0",
@@ -558,14 +557,14 @@ def test_on_points_data_changed_preserves_tracks_color_by(
         new_x=200,
     )
 
-    assert loader.tracks_layer.color_by == color_by
+    assert tracks_layer.color_by == color_by
     np.testing.assert_array_equal(
-        loader.tracks_layer.features[color_by], original_factorized
+        tracks_layer.features[color_by], original_factorized
     )
 
 
 def test_on_points_data_removes_tracks_layer_row(
-    valid_poses_path_and_ds, loaded_data_loader, remove_point
+    valid_poses_path_and_ds, loaded_points_layer, remove_point
 ):
     """Test that deleting a point removes the matching row from Tracks.
 
@@ -575,23 +574,24 @@ def test_on_points_data_removes_tracks_layer_row(
     Tracks layer, leaving every other row untouched.
     """
     filepath, ds = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds)
+    points_layer = loaded_points_layer(filepath, ds)
+    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
 
-    original_tracks = loader.tracks_layer.data.copy()
+    original_tracks = tracks_layer.data.copy()
 
     edit_idx = remove_point(
-        loader, frame=5, keypoint="centroid", individual="id_0"
+        points_layer, frame=5, keypoint="centroid", individual="id_0"
     )
-    assert len(loader.tracks_layer.data) == len(original_tracks) - 1
+    assert len(tracks_layer.data) == len(original_tracks) - 1
 
     # Rows before the deleted one are untouched; rows after it have
     # shifted up by one position, as ``np.delete`` does.
     np.testing.assert_array_equal(
-        loader.tracks_layer.data[:edit_idx],
+        tracks_layer.data[:edit_idx],
         original_tracks[:edit_idx],
     )  # is everything before the deleted row identical?
     np.testing.assert_array_equal(
-        loader.tracks_layer.data[edit_idx:],
+        tracks_layer.data[edit_idx:],
         original_tracks[edit_idx + 1 :],
     )  # did everything survive after the deleted row and shifted
     # down by exactly one index to fill the gap?
@@ -602,7 +602,7 @@ def test_on_points_data_removes_tracks_layer_row(
 )
 def test_on_points_data_changed_consecutive_edits(
     valid_poses_path_and_ds,
-    loaded_data_loader,
+    loaded_points_layer,
     move_point,
     remove_point,
     sequence,
@@ -616,30 +616,31 @@ def test_on_points_data_changed_consecutive_edits(
     points up by frame/keypoint/individual, not raw row index).
     """
     filepath, ds = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds)
-    n_original = len(loader.tracks_layer.data)
+    points_layer = loaded_points_layer(filepath, ds)
+    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
+    n_original = len(tracks_layer.data)
 
     point_a = {"frame": 1, "keypoint": "centroid", "individual": "id_0"}
     point_b = {"frame": 4, "keypoint": "left", "individual": "id_1"}
     point_c = {"frame": 7, "keypoint": "right", "individual": "id_0"}
 
     if sequence == "drag_delete_drag":
-        move_point(loader, **point_a, new_y=111, new_x=222)
-        remove_point(loader, **point_b)
-        move_point(loader, **point_c, new_y=333, new_x=444)
+        move_point(points_layer, **point_a, new_y=111, new_x=222)
+        remove_point(points_layer, **point_b)
+        move_point(points_layer, **point_c, new_y=333, new_x=444)
         last_moved, new_y, new_x = point_c, 333, 444
         n_expected = n_original - 1
     else:
-        remove_point(loader, **point_a)
-        move_point(loader, **point_b, new_y=111, new_x=222)
-        remove_point(loader, **point_c)
+        remove_point(points_layer, **point_a)
+        move_point(points_layer, **point_b, new_y=111, new_x=222)
+        remove_point(points_layer, **point_c)
         last_moved, new_y, new_x = point_b, 111, 222
         n_expected = n_original - 2
 
-    assert len(loader.points_layer.data) == n_expected
-    assert len(loader.tracks_layer.data) == n_expected
+    assert len(points_layer.data) == n_expected
+    assert len(tracks_layer.data) == n_expected
 
-    live_features = loader.points_layer.features
+    live_features = points_layer.features
     idx = int(
         np.flatnonzero(
             (live_features["time"] == last_moved["frame"])
@@ -648,7 +649,7 @@ def test_on_points_data_changed_consecutive_edits(
         )[0]
     )
     np.testing.assert_array_equal(
-        loader.tracks_layer.data[idx, 1:],
+        tracks_layer.data[idx, 1:],
         [last_moved["frame"], new_y, new_x],
     )
 
@@ -666,28 +667,29 @@ def test_update_points_layers_editable_toggles_with_axis_order(
     """
     filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
+    points_layer = loader.viewer.layers.selection.active
 
-    assert loader.points_layer.editable
+    assert points_layer.editable
 
     # Roll the axes so frame is no longer the sliced axis.
     loader.viewer.dims.order = (1, 0, 2)
-    assert not loader.points_layer.editable
+    assert not points_layer.editable
 
     # Restore the default order.
     loader.viewer.dims.order = (0, 1, 2)
-    assert loader.points_layer.editable
+    assert points_layer.editable
 
     # Switch to a 3D view.
     loader.viewer.dims.ndisplay = 3
-    assert not loader.points_layer.editable
+    assert not points_layer.editable
 
     # Back to the default 2D view.
     loader.viewer.dims.ndisplay = 2
-    assert loader.points_layer.editable
+    assert points_layer.editable
 
 
 def test_on_points_data_changed_second_drag_extends_edited(
-    valid_poses_path_and_ds, loaded_data_loader
+    valid_poses_path_and_ds, loaded_points_layer
 ):
     """Test that a second, multi-point drag extends the ``edited`` feature.
 
@@ -699,27 +701,27 @@ def test_on_points_data_changed_second_drag_extends_edited(
     default "disc" symbol.
     """
     filepath, ds = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds)
+    points_layer = loaded_points_layer(filepath, ds)
 
     def drag(indices):
         mock_event = Mock()
-        mock_event.source = loader.points_layer
+        mock_event.source = points_layer
         mock_event.action = ActionType.CHANGED
         mock_event.data_indices = indices
         on_points_data_changed(mock_event)
 
     # First drag: creates `edited`, one point moved
     drag((0,))
-    assert loader.points_layer.features["edited"][0]
-    assert loader.points_layer.symbol[0] == "ring"
+    assert points_layer.features["edited"][0]
+    assert points_layer.symbol[0] == "ring"
 
     # Second drag: updates the existing `edited`, moving two points
     # (1, 2) at once in a single event
     drag((1, 2))
 
-    edited = loader.points_layer.features["edited"]
-    confidence = loader.points_layer.features["confidence"]
-    symbol = loader.points_layer.symbol
+    edited = points_layer.features["edited"]
+    confidence = points_layer.features["confidence"]
+    symbol = points_layer.symbol
     assert edited[[0, 1, 2]].all()  # all dragged points flagged
     assert not edited[3:].any()  # untouched points stay False
     assert np.isnan(confidence[[0, 1, 2]]).all()  # confidence set to NaN

@@ -296,7 +296,7 @@ def meta_widget_with_loaded_poses(
     loader = meta_widget.findChild(DataLoader)
     filepath, ds = valid_poses_path_and_ds()
     loaded_data_loader(filepath, ds, loader=loader)
-    return meta_widget, loader.points_layer
+    return meta_widget, loader.viewer.layers.selection.active
 
 
 def _remove_point_at_frame(layer, frame):

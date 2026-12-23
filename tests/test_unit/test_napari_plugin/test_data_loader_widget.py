@@ -8,7 +8,6 @@ instantiated (the methods would have already been connected to signals).
 import warnings
 from contextlib import nullcontext as does_not_raise
 from functools import partial
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -369,11 +368,6 @@ def test_on_load_clicked_with_valid_file_path(
     # Call the _on_load_clicked method (pretend the user clicked "Load")
     data_loader_widget._on_load_clicked()
 
-    # Check the class attributes from the input data
-    assert data_loader_widget.source_software == source_software
-    assert Path(data_loader_widget.file_path) == file_path
-    assert data_loader_widget.file_name == file_path.name
-
     # Check that a Points layer was added to the viewer, with the
     # loaded data stored in its metadata
     points_layer = viewer.layers[0]
@@ -463,8 +457,9 @@ def test_fps_handling_on_load(
     # Load the file
     data_loader_widget._on_load_clicked()
 
-    # Check that the fps attribute matches the expected value
-    assert data_loader_widget.fps == expected_fps
+    # Check that the data was loaded with the expected fps
+    loaded = viewer.layers[0].metadata[MOVEMENT_LAYER_KEY].loaded
+    assert loaded.attrs["fps"] == expected_fps
     # Check that the value of the fps spinbox has also been updated
     assert data_loader_widget.fps_spinbox.value() == expected_fps
 
@@ -595,9 +590,10 @@ def test_dimension_slider_with_nans(
     # Edit a point via the real .data setter (what a drag does under the
     # hood): this makes napari recompute dims.range from the live extent.
     # The range must still span the full frame count, NaN frames included.
-    new_data = data_loader_widget.points_layer.data.copy()
+    points_layer = viewer.layers.selection.active
+    new_data = points_layer.data.copy()
     new_data[0, 1:] = [100, 200]
-    data_loader_widget.points_layer.data = new_data
+    points_layer.data = new_data
     assert viewer.dims.range[0] == full_range
 
 
@@ -979,7 +975,8 @@ def test_boxes_layer_edge_colors_are_categorical(
         loader._on_load_clicked()
     assert not any("looks like categorical" in str(w.message) for w in record)
 
-    boxes_layer, points_layer = loader.bboxes_layer, loader.points_layer
+    points_layer = loader.viewer.layers.selection.active
+    boxes_layer = loader.viewer.layers[-1]
     assert boxes_layer.edge_color_mode == "cycle"
     edge_color_by_id = dict(
         zip(
@@ -1020,8 +1017,9 @@ def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
     loader.source_software_combo.setCurrentText("movement")
     loader._on_load_clicked()
 
-    edited = loader.points_layer.features["edited"]
-    symbol = loader.points_layer.symbol
+    points_layer = loader.viewer.layers.selection.active
+    edited = points_layer.features["edited"]
+    symbol = points_layer.symbol
     assert (symbol[edited] == "ring").all()
     assert (symbol[~edited] == "disc").all()
 

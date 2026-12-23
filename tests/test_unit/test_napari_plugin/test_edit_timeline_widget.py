@@ -479,7 +479,7 @@ def _saved_removals(layer):
 
 
 def test_timeline_removals_match_saved_edits(
-    valid_poses_path_and_ds, loaded_data_loader, remove_point, tmp_path
+    valid_poses_path_and_ds, loaded_points_layer, remove_point, tmp_path
 ):
     """The timeline flags exactly the points that save marks as removed.
 
@@ -487,25 +487,25 @@ def test_timeline_removals_match_saved_edits(
     reloading the file, points removed in an earlier session.
     """
     filepath, ds_loaded = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds_loaded)
-    remove_point(loader, frame=2, keypoint="centroid", individual="id_0")
-    remove_point(loader, frame=5, keypoint="left", individual="id_1")
+    points_layer = loaded_points_layer(filepath, ds_loaded)
+    remove_point(points_layer, frame=2, keypoint="centroid", individual="id_0")
+    remove_point(points_layer, frame=5, keypoint="left", individual="id_1")
 
-    ds, saved = _saved_removals(loader.points_layer)
+    ds, saved = _saved_removals(points_layer)
     assert saved == [(2, "id_0"), (5, "id_1")]
-    assert _timeline_removals(loader.points_layer) == saved
+    assert _timeline_removals(points_layer) == saved
 
     # Reopen the saved file in a new session and remove one more point
     nc_path = tmp_path / "edited.nc"
     save_dataset(ds, nc_path)
-    loader = loaded_data_loader(
+    points_layer = loaded_points_layer(
         nc_path, ds.assign_attrs(source_software="movement")
     )
-    remove_point(loader, frame=7, keypoint="right", individual="id_0")
+    remove_point(points_layer, frame=7, keypoint="right", individual="id_0")
 
-    _, saved = _saved_removals(loader.points_layer)
+    _, saved = _saved_removals(points_layer)
     assert saved == [(2, "id_0"), (5, "id_1"), (7, "id_0")]
-    assert _timeline_removals(loader.points_layer) == saved
+    assert _timeline_removals(points_layer) == saved
 
 
 def test_layer_data_changed_ignores_other_layers(
@@ -685,7 +685,8 @@ def test_removal_shown_on_timeline_created_after_it(
     """
     filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
-    remove_point(loader, frame=3, keypoint="centroid", individual="id_0")
+    points_layer = loader.viewer.layers.selection.active
+    remove_point(points_layer, frame=3, keypoint="centroid", individual="id_0")
 
     timeline = EditTimelineWidget(loader.viewer)
 

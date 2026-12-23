@@ -329,28 +329,25 @@ NAN_LOCATIONS = [
 def test_napari_layers_to_ds(
     nan_location,
     valid_poses_path_and_ds,
-    loaded_data_loader,
+    loaded_points_layer,
 ):
     # Get sample data filepath and dataset
     filepath, ds_loaded = valid_poses_path_and_ds(nan_location=nan_location)
 
-    # Get loader widget with sample data loaded
-    loader = loaded_data_loader(filepath, ds_loaded)
+    points_layer = loaded_points_layer(filepath, ds_loaded)
 
     # Convert data in napari point layer to a movement dataset
-    features_before = loader.points_layer.features.copy()
+    features_before = points_layer.features.copy()
     ds = napari_layers_to_ds(
-        points_as_napari=loader.points_layer.data,
-        features=loader.points_layer.features,
-        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+        points_as_napari=points_layer.data,
+        features=points_layer.features,
+        loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
 
     xr.testing.assert_equal(ds, _nan_confidence_at_nan_pos(ds_loaded))
     # The live layer's features are not modified (e.g. no `edited` column
     # is added to them when no point has been dragged yet)
-    pd.testing.assert_frame_equal(
-        loader.points_layer.features, features_before
-    )
+    pd.testing.assert_frame_equal(points_layer.features, features_before)
 
 
 def test_napari_layers_to_ds_bboxes_not_implemented():
@@ -478,7 +475,7 @@ def test_missing_edited_flags_load_as_false(valid_poses_dataset, dtype):
 def test_edited_pose_napari_layers(
     nan_location,
     valid_poses_path_and_ds,
-    loaded_data_loader,
+    loaded_points_layer,
     move_point,
 ):
     """Test that :func:`napari_layers_to_ds` correctly converts edited layers,
@@ -490,13 +487,13 @@ def test_edited_pose_napari_layers(
     ``NaN`` confidence.
     """
     filepath, ds_loaded = valid_poses_path_and_ds(nan_location=nan_location)
-    loader = loaded_data_loader(filepath, ds_loaded)
+    points_layer = loaded_points_layer(filepath, ds_loaded)
 
     frame = 2  # safe: not NaN in any parametrize case
     keypoint = "centroid"
     individual = "id_0"
     move_point(
-        loader,
+        points_layer,
         frame=frame,
         keypoint=keypoint,
         individual=individual,
@@ -505,9 +502,9 @@ def test_edited_pose_napari_layers(
     )
 
     ds = napari_layers_to_ds(
-        points_as_napari=loader.points_layer.data,
-        features=loader.points_layer.features,
-        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+        points_as_napari=points_layer.data,
+        features=points_layer.features,
+        loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     # check if `edited` is boolean
     assert ds["edited"].dtype == bool
@@ -544,20 +541,20 @@ def _target_points_to_remove(target, ds):
     }
 
 
-def _remove_points(loader, target):
+def _remove_points(points_layer, target):
     """Simulate napari deleting every point matching ``target`` (as
     produced by :func:`_target_points_to_remove`) from the live Points
     layer, dropping the matching rows from both ``points_layer.data``
     and ``points_layer.features`` and returning the shrunk data.
     """
-    live_features = loader.points_layer.features
+    live_features = points_layer.features
     remove_mask = (
         live_features["time"].isin(target["time"])
         & live_features["individual"].isin(target["individual"])
         & live_features["keypoint"].isin(target["keypoint"])
     ).to_numpy()
     keep_mask = ~remove_mask
-    points = loader.points_layer.data[keep_mask]
+    points = points_layer.data[keep_mask]
     # napari resets the features index when points are removed
     features = live_features[keep_mask].reset_index(drop=True)
     return points, features
@@ -592,7 +589,7 @@ def test_removed_pose_napari_layers_restores_nans(
     nan_location,
     removal_selector,
     valid_poses_path_and_ds,
-    loaded_data_loader,
+    loaded_points_layer,
 ):
     """Test partial removal of napari points across a keypoint,
     individual, or frame range.
@@ -607,14 +604,14 @@ def test_removed_pose_napari_layers_restores_nans(
     pre-existing NaNs are not, since they were never real data.
     """
     filepath, ds_expected = valid_poses_path_and_ds(nan_location=nan_location)
-    loader = loaded_data_loader(filepath, ds_expected)
+    points_layer = loaded_points_layer(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
-    points, features = _remove_points(loader, target)
+    points, features = _remove_points(points_layer, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+        loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
 
     # Removed points are restored as NaN; nothing is dropped from the
@@ -657,7 +654,7 @@ def test_removed_pose_napari_layers_restores_nans(
 
 def test_removed_point_marked_edited(
     valid_poses_path_and_ds,
-    loaded_data_loader,
+    loaded_points_layer,
 ):
     """Test that a point removed from the napari Points layer is
     reconstructed with ``edited=True``.
@@ -670,7 +667,7 @@ def test_removed_point_marked_edited(
     removal, and is missing (reconstructed as NaN) afterwards.
     """
     filepath, ds_expected = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds_expected)
+    points_layer = loaded_points_layer(filepath, ds_expected)
 
     removed_point = {
         "time": [2],
@@ -678,12 +675,12 @@ def test_removed_point_marked_edited(
         "keypoint": ["centroid"],
     }
     target = _target_points_to_remove(removed_point, ds_expected)
-    points, features = _remove_points(loader, target)
+    points, features = _remove_points(points_layer, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+        loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     # check if `edited` is boolean
     assert ds["edited"].dtype == bool
@@ -720,7 +717,7 @@ def test_removed_pose_napari_layers_drops_empty_coord(
     removal_selector,
     dropped_dim,
     valid_poses_path_and_ds,
-    loaded_data_loader,
+    loaded_points_layer,
 ):
     """Test that a keypoint/individual with no data left anywhere is
     dropped entirely from the reconstructed dataset.
@@ -731,14 +728,14 @@ def test_removed_pose_napari_layers_drops_empty_coord(
     dataset rather than keeping it as an all-NaN coordinate.
     """
     filepath, ds_expected = valid_poses_path_and_ds()
-    loader = loaded_data_loader(filepath, ds_expected)
+    points_layer = loaded_points_layer(filepath, ds_expected)
     target = _target_points_to_remove(removal_selector, ds_expected)
-    points, features = _remove_points(loader, target)
+    points, features = _remove_points(points_layer, target)
 
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+        loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     # No point was ever dragged, so the live features never gained an
     # `edited` key: deletion alone does not add the variable.
@@ -765,7 +762,7 @@ def test_removed_pose_napari_layers_drops_empty_coord(
 def test_removed_pose_napari_layers_empty_ds(
     valid_poses_dataset,
     tmp_path,
-    loaded_data_loader,
+    loaded_points_layer,
 ):
     """Test that removing every point in the dataset raises a ValueError.
 
@@ -778,11 +775,11 @@ def test_removed_pose_napari_layers_empty_ds(
     ds_expected = valid_poses_dataset
     filepath = tmp_path / "ds.csv"
     save_poses.to_dlc_file(ds_expected, filepath, split_individuals=False)
-    loader = loaded_data_loader(filepath, ds_expected)
+    points_layer = loaded_points_layer(filepath, ds_expected)
     target = _target_points_to_remove(
         {"time": "all", "individual": "all", "keypoint": "all"}, ds_expected
     )
-    points, features = _remove_points(loader, target)
+    points, features = _remove_points(points_layer, target)
 
     with pytest.raises(
         ValueError, match="No points found in the napari layer"
@@ -790,7 +787,7 @@ def test_removed_pose_napari_layers_empty_ds(
         napari_layers_to_ds(
             points_as_napari=points,
             features=features,
-            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+            loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
 
 
@@ -846,7 +843,7 @@ class TestRoundTrip:
         keypoint,
         valid_poses_dataset_with_individual_wise_confidence,
         tmp_path,
-        loaded_data_loader,
+        loaded_points_layer,
         move_point,
         remove_point,
     ):
@@ -858,7 +855,7 @@ class TestRoundTrip:
         ds.position.loc[{"time": 0, "individual": individual}] = np.nan
         filepath = tmp_path / "poses.nc"
         save_dataset(ds, filepath)
-        loader = loaded_data_loader(
+        points_layer = loaded_points_layer(
             filepath, ds.assign_attrs(source_software="movement")
         )
 
@@ -870,16 +867,16 @@ class TestRoundTrip:
         }
         expected = ds.confidence.copy(deep=True)
         if edit == "drag":
-            move_point(loader, **point, new_y=100, new_x=200)
+            move_point(points_layer, **point, new_y=100, new_x=200)
         elif edit == "delete":
-            remove_point(loader, **point)
+            remove_point(points_layer, **point)
         if edit is not None:
             expected.loc[{"time": frame, "individual": individual}] = np.nan
 
         saved = napari_layers_to_ds(
-            points_as_napari=loader.points_layer.data,
-            features=loader.points_layer.features,
-            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+            points_as_napari=points_layer.data,
+            features=points_layer.features,
+            loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
         xr.testing.assert_identical(saved.confidence, expected)
 
@@ -901,7 +898,7 @@ class TestRoundTrip:
         edit,
         nan_location,
         valid_poses_path_and_ds,
-        loaded_data_loader,
+        loaded_points_layer,
         move_point,
     ):
         """Test that an edited point keeps ``edited=True`` over a round trip.
@@ -917,29 +914,29 @@ class TestRoundTrip:
         filepath, ds_loaded = valid_poses_path_and_ds(
             nan_location=nan_location
         )
-        loader = loaded_data_loader(filepath, ds_loaded)
+        points_layer = loaded_points_layer(filepath, ds_loaded)
         # frame 2 is not NaN in any NAN_LOCATIONS case
         point = {"time": 2, "individual": "id_0", "keypoint": "centroid"}
         if edit == "drag":
             move_point(
-                loader,
+                points_layer,
                 frame=point["time"],
                 keypoint=point["keypoint"],
                 individual=point["individual"],
                 new_y=100,
                 new_x=200,
             )
-            points = loader.points_layer.data
-            features = loader.points_layer.features
+            points = points_layer.data
+            features = points_layer.features
         else:
             points, features = _remove_points(
-                loader, {k: [v] for k, v in point.items()}
+                points_layer, {k: [v] for k, v in point.items()}
             )
 
         ds = napari_layers_to_ds(
             points_as_napari=points,
             features=features,
-            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+            loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
         # Only the edited point is flagged
         assert ds["edited"].sel(point)
@@ -950,7 +947,7 @@ class TestRoundTrip:
         xr.testing.assert_equal(reconstructed_ds, ds)
 
     def test_never_detected_keypoint_dropped(
-        self, valid_poses_dataset, tmp_path, loaded_data_loader
+        self, valid_poses_dataset, tmp_path, loaded_points_layer
     ):
         """Test that a keypoint the tracker never detected is dropped.
 
@@ -964,17 +961,17 @@ class TestRoundTrip:
         ds_in.position.loc[{"keypoint": "left"}] = np.nan  # never detected
         filepath = tmp_path / "ds.csv"
         save_poses.to_dlc_file(ds_in, filepath, split_individuals=False)
-        loader = loaded_data_loader(filepath, ds_in)
+        points_layer = loaded_points_layer(filepath, ds_in)
 
         # The keypoint survives loading; it is lost only on conversion back.
-        loaded = loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
+        loaded = points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
         assert "left" in loaded.features["keypoint"].unique()
 
         # No edits: hand the live layers straight back.
         ds_out = napari_layers_to_ds(
-            points_as_napari=loader.points_layer.data,
-            features=loader.points_layer.features,
-            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
+            points_as_napari=points_layer.data,
+            features=points_layer.features,
+            loaded=points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
 
         assert "left" not in ds_out.coords["keypoint"]

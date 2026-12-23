@@ -161,22 +161,20 @@ def _point_index(points_layer, frame, keypoint, individual):
 @pytest.fixture
 def move_point():
     """Return a factory that simulates a user dragging a single point
-    to a new position in a loaded ``DataLoader``'s Points layer.
+    to a new position in a movement Points layer.
 
     Looks up the point by its ``frame``/``keypoint``/``individual``
     (rather than a raw row index), so callers don't need to reason
     about how NaN-filtering may have shifted row positions.
     """
 
-    def _move_point(loader, frame, keypoint, individual, new_y, new_x):
-        edit_idx = _point_index(
-            loader.points_layer, frame, keypoint, individual
-        )
-        loader.points_layer.data[edit_idx, 1] = new_y
-        loader.points_layer.data[edit_idx, 2] = new_x
+    def _move_point(points_layer, frame, keypoint, individual, new_y, new_x):
+        edit_idx = _point_index(points_layer, frame, keypoint, individual)
+        points_layer.data[edit_idx, 1] = new_y
+        points_layer.data[edit_idx, 2] = new_x
 
         mock_event = Mock()
-        mock_event.source = loader.points_layer
+        mock_event.source = points_layer
         mock_event.action = ActionType.CHANGED
         mock_event.data_indices = (edit_idx,)
         on_points_data_changed(mock_event)
@@ -187,7 +185,7 @@ def move_point():
 @pytest.fixture
 def remove_point():
     """Return a factory that simulates a user deleting a single point
-    from a loaded ``DataLoader``'s Points layer.
+    from a movement Points layer.
 
     Looks up the point by its ``frame``/``keypoint``/``individual``
     (rather than a raw row index), so callers don't need to reason
@@ -195,11 +193,9 @@ def remove_point():
     positions. Returns the row index that was removed.
     """
 
-    def _remove_point(loader, frame, keypoint, individual):
-        edit_idx = _point_index(
-            loader.points_layer, frame, keypoint, individual
-        )
-        loader.points_layer.remove([edit_idx])
+    def _remove_point(points_layer, frame, keypoint, individual):
+        edit_idx = _point_index(points_layer, frame, keypoint, individual)
+        points_layer.remove([edit_idx])
         return edit_idx
 
     return _remove_point
@@ -212,6 +208,7 @@ def loaded_data_loader(make_napari_viewer_proxy):
     By default, a DataLoader object is instantiated from scratch,
     but it also accepts an existing ``loader`` as an argument
     (this can be useful e.g. when it is owned by a ``MovementMetaWidget``).
+    The loaded Points layer is left active in the loader's viewer.
     """
 
     def _loaded_data_loader(filepath, ds, loader=None):
@@ -230,6 +227,18 @@ def loaded_data_loader(make_napari_viewer_proxy):
 
 
 @pytest.fixture
+def loaded_points_layer(loaded_data_loader):
+    """Return a factory of movement Points layers loaded via DataLoader."""
+
+    def _loaded_points_layer(filepath, ds):
+        """Return the Points layer of the input data, loaded via DataLoader."""
+        loader = loaded_data_loader(filepath, ds)
+        return loader.viewer.layers.selection.active
+
+    return _loaded_points_layer
+
+
+@pytest.fixture
 def loader_with_edited_point(
     valid_poses_path_and_ds, loaded_data_loader, move_point
 ):
@@ -237,7 +246,7 @@ def loader_with_edited_point(
     filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
     move_point(
-        loader,
+        loader.viewer.layers.selection.active,
         frame=2,
         keypoint="centroid",
         individual="id_0",
@@ -262,9 +271,10 @@ def loader_with_two_edited_individuals(
     """
     filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
+    points_layer = loader.viewer.layers.selection.active
     for individual, frame in (("id_0", 2), ("id_1", 2), ("id_1", 5)):
         move_point(
-            loader,
+            points_layer,
             frame=frame,
             keypoint="centroid",
             individual=individual,

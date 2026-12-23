@@ -186,27 +186,27 @@ class DataLoader(QWidget):
     def _on_load_clicked(self):
         """Load the file and add as a Points and Tracks layers."""
         # Get input data
-        self.source_software = self.source_software_combo.currentText()
+        source_software = self.source_software_combo.currentText()
         # Pass fps only if not read from file (avoids load_dataset warning)
-        self.fps = (
+        fps = (
             None
-            if self.source_software in FPS_FROM_FILE_SOURCE_SOFTWARE
+            if source_software in FPS_FROM_FILE_SOURCE_SOFTWARE
             else self.fps_spinbox.value()
         )
-        self.file_path = self.file_path_edit.text()
-        self.file_name = Path(self.file_path).name
+        file_path = self.file_path_edit.text()
+        file_name = Path(file_path).name
 
         # Check if the file path is empty
-        if not self.file_path:
+        if not file_path:
             show_warning("No file path specified.")
             return
 
         # Load the dataset and convert to napari layers
         try:
-            ds = load_dataset(self.file_path, self.source_software, self.fps)
+            ds = load_dataset(file_path, source_software, fps)
             data, bboxes, features = ds_to_napari_layers(ds)
         except Exception as e:
-            show_error(f"Failed to load dataset from '{self.file_path}': {e}")
+            show_error(f"Failed to load dataset from '{file_path}': {e}")
             return
         logger.info("Converted dataset to a napari Tracks array.")
         logger.debug(f"Tracks array shape: {data.shape}")
@@ -214,28 +214,23 @@ class DataLoader(QWidget):
             logger.debug(f"Shapes array shape: {bboxes.shape}")
 
         # Show the dataset's fps in the spinbox
-        self.fps = ds.attrs.get("fps")
-        if self.fps is not None:
-            self.fps_spinbox.setValue(self.fps)
+        fps = ds.attrs.get("fps")
+        if fps is not None:
+            self.fps_spinbox.setValue(fps)
 
         loaded = LoadedData(data=data, features=features, attrs=ds.attrs)
 
         # Build the layers, then add them to the viewer: points, tracks,
         # and boxes if the dataset is a bounding boxes one
-        self.tracks_layer = _make_tracks_layer(self.file_name, loaded)
-        self.points_layer = _make_points_layer(
-            self.file_name, loaded, self.tracks_layer
-        )
-        self.viewer.add_layer(self.points_layer)
-        self._wire_points_layer(self.points_layer)
+        tracks_layer = _make_tracks_layer(file_name, loaded)
+        points_layer = _make_points_layer(file_name, loaded, tracks_layer)
+        self.viewer.add_layer(points_layer)
+        self._wire_points_layer(points_layer)
         logger.info("Added tracked dataset as a napari Points layer.")
-        self.viewer.add_layer(self.tracks_layer)
+        self.viewer.add_layer(tracks_layer)
         logger.info("Added tracked dataset as a napari Tracks layer.")
         if bboxes is not None:
-            self.bboxes_layer = _make_boxes_layer(
-                self.file_name, loaded, bboxes
-            )
-            self.viewer.add_layer(self.bboxes_layer)
+            self.viewer.add_layer(_make_boxes_layer(file_name, loaded, bboxes))
             logger.info("Added tracked dataset as a napari Shapes layer.")
 
         # Set the frame slider position

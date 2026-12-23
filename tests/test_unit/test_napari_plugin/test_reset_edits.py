@@ -272,7 +272,7 @@ def test_reset_all_requires_confirmation(
 
 def test_loaded_state_roundtrip(
     valid_poses_path_and_ds,
-    loaded_data_loader,
+    loaded_points_layer,
     move_point,
     remove_point,
 ):
@@ -286,8 +286,7 @@ def test_loaded_state_roundtrip(
             "individual": "id_0",
         }
     )
-    loader = loaded_data_loader(path, ds)
-    points = loader.points_layer
+    points = loaded_points_layer(path, ds)
 
     def to_ds():
         return napari_layers_to_ds(
@@ -298,14 +297,14 @@ def test_loaded_state_roundtrip(
 
     loaded = to_ds()
     move_point(
-        loader,
+        points,
         frame=1,
         keypoint="centroid",
         individual="id_0",
         new_y=100,
         new_x=200,
     )
-    remove_point(loader, frame=2, keypoint="left", individual="id_1")
+    remove_point(points, frame=2, keypoint="left", individual="id_1")
     wiring.reset_edits(points)
     restored = to_ds()
     xr.testing.assert_allclose(restored.position, loaded.position)
@@ -318,12 +317,12 @@ def test_loaded_state_roundtrip(
 
 
 def test_reset_restores_tracks_color_codes(
-    valid_poses_path_and_ds, loaded_data_loader
+    valid_poses_path_and_ds, loaded_points_layer
 ):
     """Tracks keep their color codes when a whole individual is restored."""
     path, ds = valid_poses_path_and_ds()
-    loader = loaded_data_loader(path, ds)
-    points, tracks = loader.points_layer, loader.tracks_layer
+    points = loaded_points_layer(path, ds)
+    tracks = points.metadata[wiring.MOVEMENT_LAYER_KEY].tracks_layer
     color_by = tracks.color_by
     loaded_codes = tracks.features[color_by].to_numpy()
 
@@ -359,7 +358,7 @@ def test_reset_in_docked_widget(
     loader = widget.findChild(DataLoader)
     path, ds = valid_poses_path_and_ds()
     loaded_data_loader(path, ds, loader=loader)
-    points = loader.points_layer
+    points = loader.viewer.layers.selection.active
     tracks = points.metadata[wiring.MOVEMENT_LAYER_KEY].tracks_layer
     original = tracks.data.copy()
     points.data[0, 1:] += 50
