@@ -52,21 +52,15 @@ MAX_FRAME_IDX_KEY: str = "movement_max_frame_idx"
 
 @dataclass(frozen=True)
 class MovementLayerState:
-    """State of a movement Points layer, stored in its metadata.
-
-    Attributes
-    ----------
-    loaded
-        The data as loaded, incl. the NaN rows dropped from the live
-        layer. Used to reconstruct the dataset on save and as the state
-        that edits are reset to. Never modified.
-    tracks_layer
-        The companion Tracks layer, kept in sync with the Points layer.
-
-    """
+    """State of a movement Points layer, stored in its metadata."""
 
     loaded: LoadedData
+    """The data as loaded, incl. the NaN rows dropped from the live
+    layer. Used to reconstruct the dataset on save and as the state
+    that edits are reset to. Never modified."""
+
     tracks_layer: Tracks
+    """The companion Tracks layer, kept in sync with the Points layer."""
 
 
 # ---- Layer helpers -------------------------------------

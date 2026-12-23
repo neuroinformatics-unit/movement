@@ -188,24 +188,19 @@ class LoadedData:
 
     Stored in the metadata of the ``movement`` Points layer, to
     reconstruct the dataset on save and to reset edits.
-
-    Attributes
-    ----------
-    data
-        napari Tracks array as loaded, shape (N, 4):
-        (``track_id``, ``frame``, ``y``, ``x``), including the rows
-        with NaN positions, which are not shown in napari.
-    features
-        Features of each row of ``data``.
-    attrs
-        Attributes of the loaded dataset (e.g. ``source_software``,
-        ``fps``, ``time_unit`` and ``source_file``).
-
     """
 
     data: np.ndarray
+    """napari Tracks array as loaded, shape (N, 4):
+    (``track_id``, ``frame``, ``y``, ``x``), including the rows
+    with NaN positions, which are not shown in napari."""
+
     features: pd.DataFrame
+    """Features of each row of ``data``."""
+
     attrs: dict = field(default_factory=dict)
+    """Attributes of the loaded dataset (e.g. ``source_software``,
+    ``fps``, ``time_unit`` and ``source_file``)."""
 
     @cached_property
     def position_is_nan(self) -> np.ndarray:
@@ -229,25 +224,20 @@ class LoadedPointKeys:
 
     Each loaded point's (frame, keypoint, individual) is encoded as an
     int, so matching can be done via array indexing.
-
-    Attributes
-    ----------
-    keys
-        Key of each row of the loaded features table.
-    frames
-        Frame index of each row of the loaded features table.
-    id_columns
-        ``(column, unique values)`` pairs for the identity columns
-        (``keypoint``, ``individual``) present in the loaded table.
-    n_keys
-        Number of possible keys.
-
     """
 
     keys: np.ndarray
+    """Key of each row of the loaded features table."""
+
     frames: np.ndarray
+    """Frame index of each row of the loaded features table."""
+
     id_columns: tuple[tuple[str, pd.Index], ...]
+    """``(column, unique values)`` pairs for the identity columns
+    (``keypoint``, ``individual``) present in the loaded table."""
+
     n_keys: int
+    """Number of possible keys."""
 
     @classmethod
     def from_features(
@@ -339,7 +329,7 @@ def napari_layers_to_ds(
         (plus ``edited`` once any point has been dragged).
     loaded
         The data as loaded into napari, including the points with
-        NaN positions. Its ``attrs`` become the dataset's attributes.
+        NaN positions. Its ``attrs`` are copied to the returned dataset.
 
     Returns
     -------
