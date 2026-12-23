@@ -36,10 +36,11 @@ from qtpy.QtWidgets import (
 )
 
 from movement.io.load import get_supported_source_software
-from movement.napari.convert import LoadedData
+from movement.napari.convert import LoadedData, ds_to_napari_layers
 from movement.napari.layer_wiring import (
     MAX_FRAME_IDX_KEY,
     MOVEMENT_LAYER_KEY,
+    is_movement_points_layer,
     on_points_data_changed,
     set_point_symbol_by_edited,
     update_frame_slider_range,
@@ -47,6 +48,9 @@ from movement.napari.layer_wiring import (
 from movement.napari.loader_widgets import (
     GUI_UNSUPPORTED_SOURCE_SOFTWARE,
     DataLoader,
+    _make_boxes_layer,
+    _make_points_layer,
+    _make_tracks_layer,
 )
 
 
@@ -1350,3 +1354,53 @@ def test_add_points_layer_shows_edited_symbol_for_previously_edited_points(
     symbol = loader.points_layer.symbol
     assert (symbol[edited] == "ring").all()
     assert (symbol[~edited] == "disc").all()
+
+
+@pytest.mark.parametrize(
+    "dataset, n_nan",
+    [
+        # id_0: 3 centroid, 1 left and 10 right positions
+        ("valid_poses_dataset_with_nan", 14),
+        # id_0 is missing at 3 frames
+        ("valid_bboxes_dataset_with_nan", 3),
+    ],
+    ids=["poses", "bboxes"],
+)
+def test_make_layers(dataset, n_nan, request):
+    """Build every layer that loading a dataset adds without a viewer.
+
+    Rows with NaN positions are dropped from all layers, the Points
+    layer is recognised as a movement layer, boxes are built for bboxes
+    only, and edits can be reset for poses only.
+    """
+    ds = request.getfixturevalue(dataset)
+    is_bbox = ds.attrs["ds_type"] == "bboxes"
+    data, bboxes, features = ds_to_napari_layers(ds)
+    loaded = LoadedData(data, features)
+
+    tracks = _make_tracks_layer("file.csv", loaded)
+    points = _make_points_layer("file.csv", loaded, tracks)
+    layers = {"points": points, "tracks": tracks}
+    assert (bboxes is not None) == is_bbox
+    if is_bbox:
+        layers["boxes"] = _make_boxes_layer("file.csv", loaded, bboxes)
+        assert isinstance(layers["boxes"], Shapes)
+        # Boxes are colored by individual codes, computed over the whole
+        # loaded table, with object dtype so napari treats them as categories
+        codes, _ = pd.factorize(features["individual"])
+        pd.testing.assert_series_equal(
+            layers["boxes"].features["individual_factorized"],
+            pd.Series(
+                codes[~loaded.position_is_nan],
+                dtype=object,
+                name="individual_factorized",
+            ),
+            check_index=False,
+        )
+
+    for kind, layer in layers.items():
+        assert layer.name == f"{kind}: file.csv"
+        assert len(layer.data) == len(data) - n_nan
+        assert layer.metadata[MAX_FRAME_IDX_KEY] == ds.sizes["time"] - 1
+    assert is_movement_points_layer(points)
+    assert hasattr(points.events, "edits_reset") == (not is_bbox)

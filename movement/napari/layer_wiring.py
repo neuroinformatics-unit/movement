@@ -301,7 +301,7 @@ def sync_tracks_layer(points_layer, moved_indices):
     tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
 
     # Points and Tracks layers are built from the same NaN-filtered
-    # array in the same row order (see _add_points_layer/
+    # array in the same row order (see _make_points_layer/
     # _make_tracks_layer). The Tracks layer only has an extra
     # leading track_id column.
     tracks_data = tracks_layer.data
