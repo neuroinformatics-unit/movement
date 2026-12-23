@@ -303,7 +303,7 @@ def _make_points_layer(
         loaded.data[not_nan, 1:],
         features=features.iloc[not_nan, :],
         metadata={
-            MAX_FRAME_IDX_KEY: max(loaded.data[:, 1]),
+            MAX_FRAME_IDX_KEY: loaded.max_frame_idx,
             MOVEMENT_LAYER_KEY: MovementLayerState(loaded, tracks_layer),
         },
         **points_style.as_kwargs(),
@@ -321,7 +321,7 @@ def _make_tracks_layer(file_name: str, loaded: LoadedData) -> Tracks:
     # Define style for tracks layer
     tracks_style = TracksStyle(
         name=f"tracks: {file_name}",
-        tail_length=int(max(loaded.data[:, 1])),
+        tail_length=loaded.max_frame_idx,
         # Set the tail length to the number of frames in the data.
         # If the value is over 300, it sets the maximum
         # tail_length in the slider to the value passed.
@@ -335,7 +335,7 @@ def _make_tracks_layer(file_name: str, loaded: LoadedData) -> Tracks:
     return Tracks(
         loaded.data[not_nan, :],
         features=tracks_features(loaded).iloc[not_nan, :],
-        metadata={MAX_FRAME_IDX_KEY: max(loaded.data[:, 1])},
+        metadata={MAX_FRAME_IDX_KEY: loaded.max_frame_idx},
         **tracks_style.as_kwargs(),
     )
 
@@ -367,6 +367,6 @@ def _make_boxes_layer(
     return Shapes(
         bboxes[not_nan, :, 1:],
         features=boxes_features,
-        metadata={MAX_FRAME_IDX_KEY: max(bboxes[:, 0, 1])},
+        metadata={MAX_FRAME_IDX_KEY: loaded.max_frame_idx},
         **bboxes_style.as_kwargs(),
     )

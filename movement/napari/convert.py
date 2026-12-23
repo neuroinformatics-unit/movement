@@ -213,6 +213,11 @@ class LoadedData:
         return np.isnan(self.data).any(axis=1)
 
     @cached_property
+    def max_frame_idx(self) -> int:
+        """Last frame index, incl. frames whose positions are all NaN."""
+        return int(self.data[:, 1].max())
+
+    @cached_property
     def point_keys(self) -> "LoadedPointKeys":
         """Keys matching the loaded points to live napari points."""
         return LoadedPointKeys.from_features(self.features)

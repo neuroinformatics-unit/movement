@@ -27,7 +27,6 @@ from qtpy.QtWidgets import (
 )
 
 from movement.napari.layer_wiring import (
-    MAX_FRAME_IDX_KEY,
     MOVEMENT_LAYER_KEY,
     active_movement_points_layer,
     frame_axis_is_sliced,
@@ -301,7 +300,9 @@ class EditTimelineWidget(QWidget):
         if layer is None or layer is self.active_layer:
             return
         self.active_layer = layer
-        self._max_frame = layer.metadata.get(MAX_FRAME_IDX_KEY, 0)
+        self._max_frame = layer.metadata[
+            MOVEMENT_LAYER_KEY
+        ].loaded.max_frame_idx
         self._redraw_bars()
         self._reset_xlim()
 
