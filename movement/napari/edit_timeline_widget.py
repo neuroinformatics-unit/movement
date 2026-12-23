@@ -29,13 +29,14 @@ from qtpy.QtWidgets import (
 from movement.napari.layer_wiring import (
     MOVEMENT_LAYER_KEY,
     active_movement_points_layer,
+    edited_points,
     frame_axis_is_sliced,
     is_movement_points_layer,
-    removed_points,
     reset_edits,
 )
 
 if TYPE_CHECKING:
+    from matplotlib.collections import LineCollection
     from napari.layers import Points
 
 # A click never lands exactly on a frame (e.g. 42.3, not 42), so treat
@@ -185,7 +186,7 @@ class EditTimelineWidget(QWidget):
         self.viewer = napari_viewer
         self.active_layer: Points | None = None
         self._show_individuals = False
-        self._bars: list = []
+        self._bars: LineCollection | None = None
         self._lane_dividers: list = []
         self._foreground = "#808080"  # overwritten by _apply_theme
         self._edit_bar_color = "#808080"  # overwritten by _apply_theme
@@ -348,97 +349,83 @@ class EditTimelineWidget(QWidget):
         self.canvas.draw_idle()
 
     def _redraw_bars(self):
-        """Redraw the per-individual lanes of edited-frame lines."""
-        for artist in (*self._bars, *self._lane_dividers):
-            artist.remove()
-        self._bars = []
+        """Redraw the lanes and the lines marking edited frames."""
+        if self._bars is not None:
+            self._bars.remove()
+            self._bars = None
+        for divider in self._lane_dividers:
+            divider.remove()
         self._lane_dividers = []
         self._edited_frames = np.array([])
 
         if self.active_layer is None:
             self.ax.set_yticks([])
-            self.figure.tight_layout()
-            self._on_step_changed()
-            return
-
-        individuals = self.active_layer.features["individual"].to_numpy()
-        removed_frames, removed_individuals = removed_points(self.active_layer)
-        # Union with removed individuals so a lane survives even if an
-        # individual's last remaining point has just been removed.
-        unique_individuals = list(
-            dict.fromkeys([*pd.unique(individuals), *removed_individuals])
-        )
-
-        if self._show_individuals:
-            n_lanes = len(unique_individuals)
-            lane_of = {ind: i for i, ind in enumerate(unique_individuals)}
-            self.ax.set_yticks([(i + 0.5) / n_lanes for i in range(n_lanes)])
-            self.ax.set_yticklabels(unique_individuals, fontsize="small")
-            # Thin horizontal rules separating each individual's lane.
-            for i in range(1, n_lanes):
-                self._lane_dividers.append(
-                    self.ax.axhline(
-                        i / n_lanes,
-                        color=self._foreground,
-                        linewidth=0.5,
-                        alpha=0.3,
-                        zorder=1,
-                    )
-                )
         else:
-            # A single shared lane: one bar per edited frame, regardless
-            # of how many (or which) individuals were edited on it.
-            n_lanes = 1
-            lane_of = dict.fromkeys(unique_individuals, 0)
-            self.ax.set_yticks([])
-        lane_height = 1.0 / n_lanes
-
-        color_of = self._bar_color_lookup()
-
-        # Combine moved (still-live) and removed points into one list of
-        # (frame, individual) pairs to draw as bars.
-        features = self.active_layer.features
-        moved_points = []
-        if "edited" in features:
-            edited = features["edited"].to_numpy(dtype=bool)
-            moved_points = list(
-                zip(
-                    self.active_layer.data[edited, 0],
-                    individuals[edited],
-                    strict=True,
-                )
+            points = edited_points(self.active_layer)
+            # Include individuals with edits but no live point left, so a
+            # lane survives even if its last point has just been removed
+            individuals = dict.fromkeys(
+                [
+                    *pd.unique(self.active_layer.features["individual"]),
+                    *points["individual"],
+                ]
             )
-        all_points = moved_points + list(
-            zip(removed_frames, removed_individuals, strict=True)
-        )
-
-        if all_points:
-            # A frame may have several edited keypoints for the same
-            # individual; only draw one bar per (frame, individual) --
-            # or, with lanes collapsed, one bar per frame regardless of
-            # individual.
-            seen = set()
-            for frame, individual in all_points:
-                key = (frame, individual) if self._show_individuals else frame
-                if key in seen:
-                    continue
-                seen.add(key)
-                lane = lane_of[individual]
-                y0, y1 = lane * lane_height, (lane + 1) * lane_height
-                self._bars.append(
-                    self.ax.vlines(
-                        frame,
-                        y0,
-                        y1,
-                        colors=[color_of(individual)],
-                        linewidth=2,
-                        zorder=2,
-                    )
-                )
-            self._edited_frames = np.unique([p[0] for p in all_points])
+            lane_of = self._draw_lanes(list(individuals))
+            self._draw_bars(points, lane_of)
+            self._edited_frames = np.unique(points["frame"])
 
         self.figure.tight_layout()
         self._on_step_changed()
+
+    def _draw_lanes(self, individuals: list) -> dict:
+        """Set up one lane per individual, or one shared lane.
+
+        Returns the lane index of each individual.
+        """
+        if not self._show_individuals:
+            # A single shared lane: one bar per edited frame, regardless
+            # of how many (or which) individuals were edited on it.
+            self.ax.set_yticks([])
+            return dict.fromkeys(individuals, 0)
+
+        n_lanes = len(individuals)
+        self.ax.set_yticks([(i + 0.5) / n_lanes for i in range(n_lanes)])
+        self.ax.set_yticklabels(individuals, fontsize="small")
+        # Thin horizontal rules separating each individual's lane.
+        for i in range(1, n_lanes):
+            self._lane_dividers.append(
+                self.ax.axhline(
+                    i / n_lanes,
+                    color=self._foreground,
+                    linewidth=0.5,
+                    alpha=0.3,
+                    zorder=1,
+                )
+            )
+        return {ind: i for i, ind in enumerate(individuals)}
+
+    def _draw_bars(self, points: pd.DataFrame, lane_of: dict) -> None:
+        """Draw one line per edited frame in each lane.
+
+        A frame may have several edited keypoints for the same individual;
+        only one line is drawn per (frame, individual), or per frame when
+        the lanes are collapsed.
+        """
+        key = ["frame", "individual"] if self._show_individuals else ["frame"]
+        bars = points.drop_duplicates(key)
+        if bars.empty:
+            return
+        n_lanes = max(lane_of.values()) + 1
+        lanes = bars["individual"].map(lane_of).to_numpy()
+        color_of = self._bar_color_lookup()
+        self._bars = self.ax.vlines(
+            bars["frame"],
+            lanes / n_lanes,
+            (lanes + 1) / n_lanes,
+            colors=[color_of(ind) for ind in bars["individual"]],
+            linewidth=2,
+            zorder=2,
+        )
 
     def _bar_color_lookup(self):
         """Return an ``individual -> line colour`` function.

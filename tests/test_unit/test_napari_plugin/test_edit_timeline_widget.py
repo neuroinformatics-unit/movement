@@ -20,13 +20,21 @@ from movement.napari.edit_timeline_widget import (
 from movement.napari.layer_wiring import (
     MOVEMENT_LAYER_KEY,
     MovementLayerState,
+    edited_points,
     removed_points,
 )
 
 
 def _bar_colors(edit_timeline_widget):
     """Return the RGBA colour of each drawn bar, as a list of tuples."""
-    return [tuple(bar.get_colors()[0]) for bar in edit_timeline_widget._bars]
+    bars = edit_timeline_widget._bars
+    return [] if bars is None else [tuple(c) for c in bars.get_colors()]
+
+
+def _n_bars(edit_timeline_widget):
+    """Return the number of drawn bars."""
+    bars = edit_timeline_widget._bars
+    return 0 if bars is None else len(bars.get_segments())
 
 
 @pytest.mark.parametrize(
@@ -333,6 +341,42 @@ def _layer_with_loaded_state(features, live_rows, position_is_nan):
     )
 
 
+def test_edited_points_lists_moved_then_removed():
+    """Dragged and removed points are listed by (frame, individual), one
+    row per point, dragged points first.
+    """
+    loaded_features = pd.DataFrame(
+        {
+            "time": [0, 0, 1, 1],
+            "keypoint": ["k0", "k1", "k0", "k1"],
+            "individual": ["a"] * 4,
+        }
+    )
+    loaded_data = np.array(
+        [[0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1]]
+    )
+    # Both keypoints of frame 0 were dragged; k1 of frame 1 was removed
+    live_features = loaded_features.iloc[:3].assign(edited=[True, True, False])
+    layer = Mock(
+        spec=Points,
+        metadata={
+            MOVEMENT_LAYER_KEY: MovementLayerState(
+                LoadedData(loaded_data, loaded_features), tracks_layer=None
+            )
+        },
+        data=loaded_data[:3, 1:],
+        features=live_features,
+    )
+
+    points = edited_points(layer)
+
+    assert list(points.itertuples(index=False, name=None)) == [
+        (0, "a"),
+        (0, "a"),
+        (1, "a"),
+    ]
+
+
 def test_removed_points_without_loaded_state():
     """A layer without loaded state has no removed points."""
     frames, individuals = removed_points(Mock(metadata={}))
@@ -564,20 +608,20 @@ def test_lanes_collapse_by_frame_or_split_by_individual(
     )
 
     # Edits are on frames {2, 5}; frame 2 is shared by both individuals.
-    assert len(edit_timeline_widget._bars) == 2
+    assert _n_bars(edit_timeline_widget) == 2
     assert list(edit_timeline_widget.ax.get_yticks()) == []
     assert edit_timeline_widget._lane_dividers == []
 
     edit_timeline_widget.set_show_individuals(True)
 
     # (2, id_0), (2, id_1) and (5, id_1) -> three separate bars.
-    assert len(edit_timeline_widget._bars) == 3
+    assert _n_bars(edit_timeline_widget) == 3
     assert len(edit_timeline_widget.ax.get_yticks()) == n_individuals
     assert len(edit_timeline_widget._lane_dividers) == n_individuals - 1
 
     edit_timeline_widget.set_show_individuals(False)
 
-    assert len(edit_timeline_widget._bars) == 2
+    assert _n_bars(edit_timeline_widget) == 2
     assert edit_timeline_widget._lane_dividers == []
 
 

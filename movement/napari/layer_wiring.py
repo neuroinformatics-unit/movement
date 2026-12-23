@@ -159,6 +159,28 @@ def removed_points(layer: Points) -> tuple[np.ndarray, np.ndarray]:
     return loaded.point_keys.frames[removed], individuals[removed]
 
 
+def edited_points(layer: Points) -> pd.DataFrame:
+    """Return the frame and individual of each edited point of ``layer``.
+
+    Edited points are those dragged (flagged ``edited`` and still in the
+    layer) and those removed (see :func:`removed_points`), one row per
+    point, dragged points first.
+    """
+    frames, individuals = removed_points(layer)
+    removed = pd.DataFrame({"frame": frames, "individual": individuals})
+    features = layer.features
+    if "edited" in features:
+        edited = features["edited"].to_numpy(dtype=bool)
+        moved = pd.DataFrame(
+            {
+                "frame": layer.data[edited, 0],
+                "individual": features["individual"].to_numpy()[edited],
+            }
+        )
+        removed = pd.concat([moved, removed], ignore_index=True)
+    return removed
+
+
 # ---- Callbacks with viewer lifetime --------------------
 
 # Keep a set of viewers already wired by connect_viewer_callbacks,
