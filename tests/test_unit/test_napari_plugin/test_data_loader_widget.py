@@ -1139,7 +1139,7 @@ def test_on_points_data_changed_preserves_tracks_color_by(
     Regression test for GH issue #573: setting ``Tracks.data`` resets
     the layer's features to empty, which transiently invalidates
     ``color_by`` and triggers a spurious "Previous color_by key ...
-    not present in features" warning. ``set_tracks_layer_data``
+    not present in features" warning. ``sync_tracks_layer``
     restores ``color_by`` and the ``*_factorized`` feature right after,
     so both should be unchanged once a drag completes.
     """

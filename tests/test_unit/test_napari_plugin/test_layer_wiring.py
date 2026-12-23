@@ -93,14 +93,8 @@ def test_point_removal_syncs_tracks_layer_after_widget_closed(
     n_rows = tracks_layer.data.shape[0]
     expected_next_row = tracks_layer.data[removed_idx + 1].copy()
 
-    # Simulate point deletion
-    points_layer.data = np.delete(points_layer.data, removed_idx, axis=0)
-    points_layer.events.data(
-        value=points_layer.data,
-        action=ActionType.REMOVED,
-        data_indices=(removed_idx,),
-        vertex_indices=((),),
-    )
+    # Delete the point, as napari's delete tool does
+    points_layer.remove([removed_idx])
 
     # Check tracks layer data has one less row
     assert tracks_layer.data.shape[0] == n_rows - 1
@@ -109,6 +103,41 @@ def test_point_removal_syncs_tracks_layer_after_widget_closed(
     np.testing.assert_array_equal(
         tracks_layer.data[removed_idx], expected_next_row
     )
+
+
+def _assert_tracks_match_points(points_layer, tracks_layer):
+    """Check the Tracks layer holds the Points layer's (frame, y, x) rows."""
+    assert sorted(map(tuple, tracks_layer.data[:, 1:])) == sorted(
+        map(tuple, points_layer.data)
+    )
+
+
+def test_added_point_syncs_tracks_layer(orphan_viewer_and_layers):
+    """Test that adding a point, then dragging and deleting it, keeps the
+    Tracks layer in sync with the Points layer.
+    """
+    _, points_layer, tracks_layer = orphan_viewer_and_layers
+    # Delete a point, then add it back at the same frame, with the
+    # identity of the previous point on the same track
+    removed_idx = 5
+    frame = points_layer.data[removed_idx, 0]
+    track_id = tracks_layer.data[removed_idx, 0]
+    points_layer.remove([removed_idx])
+    points_layer.selected_data = {removed_idx - 1}
+    points_layer.add([[frame, 10.0, 20.0]])
+    _assert_tracks_match_points(points_layer, tracks_layer)
+    # The added point joins its track
+    is_added = (tracks_layer.data[:, 1] == frame) & (
+        tracks_layer.data[:, 2:] == [10.0, 20.0]
+    ).all(axis=1)
+    assert tracks_layer.data[is_added, 0].tolist() == [track_id]
+
+    added_idx = len(points_layer.data) - 1
+    simulate_point_drag(points_layer, added_idx, [30.0, 40.0])
+    _assert_tracks_match_points(points_layer, tracks_layer)
+
+    points_layer.remove([added_idx])
+    _assert_tracks_match_points(points_layer, tracks_layer)
 
 
 def test_rolling_axes_disables_editing_after_widget_closed(

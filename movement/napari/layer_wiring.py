@@ -94,16 +94,39 @@ def active_movement_points_layer(viewer):
     return None
 
 
-def tracks_features(loaded: LoadedData) -> pd.DataFrame:
-    """Return the loaded features with integer codes of the color feature.
+def _codes(loaded: LoadedData, features: pd.DataFrame, column: str):
+    """Code each row's ``column`` value by its order in the loaded table."""
+    uniques = pd.Index(pd.unique(loaded.features[column]))
+    return uniques.get_indexer(pd.Index(features[column]))
+
+
+def tracks_features(
+    loaded: LoadedData, features: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Return features with integer codes of the color feature.
 
     Tracks and Shapes layers are colored by the ``<feature>_factorized``
-    column. The codes are computed from the whole loaded table, so they
-    are the same every time.
+    column. The codes follow the loaded table, so a value keeps its
+    color after edits. ``features`` defaults to the loaded features.
     """
+    features = loaded.features if features is None else features
     feature = color_feature(loaded.features)
-    codes, _ = pd.factorize(loaded.features[feature])
-    return loaded.features.assign(**{f"{feature}_factorized": codes})
+    codes = _codes(loaded, features, feature)
+    return features.assign(**{f"{feature}_factorized": codes})
+
+
+def track_ids(loaded: LoadedData, features: pd.DataFrame) -> np.ndarray:
+    """Return the napari track ID of each row of ``features``.
+
+    Each (individual, keypoint) pair is one track, numbered in the
+    order of the loaded table, as ``ds_to_napari_layers`` does.
+    """
+    ids = np.zeros(len(features), dtype=int)
+    for column in ("individual", "keypoint"):
+        if column in loaded.features:
+            n_values = loaded.features[column].nunique()
+            ids = ids * n_values + _codes(loaded, features, column)
+    return ids
 
 
 def removed_points(layer: Points) -> tuple[np.ndarray, np.ndarray]:
@@ -244,20 +267,23 @@ def set_point_symbol_by_edited(layer: Points) -> None:
 def on_points_data_changed(event):
     """Keep the corresponding Tracks layer in sync with the Points layer.
 
-    Connected to ``points_layer.events.data``. Handles two actions:
+    Connected to ``points_layer.events.data``. After a point is dragged
+    (``ActionType.CHANGED``), deleted (``ActionType.REMOVED``) or added
+    (``ActionType.ADDED``), the Tracks layer is rebuilt from the Points
+    layer via `sync_tracks_layer`.
 
-    - ``ActionType.CHANGED`` (a point was dragged): sets the
-      confidence score of moved points to NaN, marks them as
-      edited, and changes their marker symbol to
-      ``EDITED_POINT_SYMBOL`` so edited points are visually
-      distinguishable. The Tracks layer row is updated in place
-      via `sync_tracks_layer`.
-    - ``ActionType.REMOVED`` (one or more points were deleted):
-      removes the corresponding rows from
-      the Tracks layer via `remove_from_tracks_layer`.
+    Dragged points also get a NaN confidence score, are marked as
+    edited, and get the ``EDITED_POINT_SYMBOL`` marker so edited points
+    are visually distinguishable.
     """
     layer = event.source
     if not isinstance(layer, Points):
+        return
+    if event.action not in (
+        ActionType.CHANGED,
+        ActionType.REMOVED,
+        ActionType.ADDED,
+    ):
         return
 
     if event.action == ActionType.CHANGED:
@@ -270,64 +296,30 @@ def on_points_data_changed(event):
         features.loc[moved_rows, "edited"] = True
         layer.features = features
         set_point_symbol_by_edited(layer)
-        sync_tracks_layer(layer, moved_indices)
 
-    elif event.action == ActionType.REMOVED:
-        removed_indices = list(event.data_indices)
-        remove_from_tracks_layer(layer, removed_indices)
+    sync_tracks_layer(layer)
 
 
-def sync_tracks_layer(points_layer, moved_indices):
-    """Update the corresponding Tracks layer to match an edited point.
+def sync_tracks_layer(points_layer: Points) -> None:
+    """Rebuild the companion Tracks layer from the Points layer.
 
-    A moved point's new (frame, y, x) is written to the same row
-    in the Tracks layer, so the track segment connecting the
-    previous frame to this one terminates at the dragged position.
+    Users edit the Points layer directly, by dragging, deleting or
+    adding points. The Tracks layer has no interactive editing of its
+    own, so it is rebuilt from the Points layer after each edit. Rows
+    are matched by their identity, not by their position, so the
+    Points layer's row order does not matter.
     """
-    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
-
-    # Points and Tracks layers are built from the same NaN-filtered
-    # array in the same row order (see _make_points_layer/
-    # _make_tracks_layer). The Tracks layer only has an extra
-    # leading track_id column.
-    tracks_data = tracks_layer.data
-    tracks_data[moved_indices, 1:] = points_layer.data[moved_indices]
-
-    set_tracks_layer_data(tracks_layer, tracks_data, tracks_layer.features)
-
-
-def remove_from_tracks_layer(points_layer, removed_indices):
-    """Remove the rows corresponding to deleted points.
-
-    Users edit the Points layer directly, either dragging points
-    or removing inaccurate predictions. The Tracks layer has no
-    interactive editing of its own, so it must be kept in sync
-    with the Points layer instead.
-
-    ``removed_indices`` are indices in the Points layer which line
-    up with rows in the Tracks layer, the same way
-    :func:`sync_tracks_layer` relies on for edits.
-    """
-    tracks_layer = points_layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
-
-    tracks_data = np.delete(tracks_layer.data, removed_indices, axis=0)
-    tracks_features = tracks_layer.features.drop(
-        index=tracks_layer.features.index[removed_indices]
+    state: MovementLayerState = points_layer.metadata[MOVEMENT_LAYER_KEY]
+    features = points_layer.features
+    data = np.column_stack(
+        (track_ids(state.loaded, features), points_layer.data)
     )
-
-    set_tracks_layer_data(tracks_layer, tracks_data, tracks_features)
-
-
-def set_tracks_layer_data(tracks_layer, data, features):
-    """Set a Tracks layer's data and features, preserving color_by.
-
-    Setting ``.data`` on a napari Tracks layer resets its internal
-    features to empty, which transiently invalidates ``color_by``
-    (napari warns and falls back to "track_id") even though we
-    restore the same features and ``color_by`` right
-    after. Suppress that spurious warning around the sequence.
-    """
+    tracks_layer = state.tracks_layer
     color_by = tracks_layer.color_by
+    # Setting ``.data`` resets the layer's features to empty, which
+    # transiently invalidates ``color_by`` (napari warns and falls back
+    # to "track_id"), although the same features and ``color_by`` are
+    # restored right after. Suppress that spurious warning.
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore",
@@ -335,7 +327,7 @@ def set_tracks_layer_data(tracks_layer, data, features):
             category=UserWarning,
         )
         tracks_layer.data = data
-        tracks_layer.features = features
+        tracks_layer.features = tracks_features(state.loaded, features)
         tracks_layer.color_by = color_by
 
 
@@ -356,39 +348,33 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
     present), so it includes edits saved in the input file. Deleted
     points are restored too.
     """
-    state: MovementLayerState = points_layer.metadata[MOVEMENT_LAYER_KEY]
-    loaded, tracks = state.loaded, state.tracks_layer
-    loaded_data, loaded_features = loaded.data, loaded.features
+    loaded = points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
+    loaded_features = loaded.features
     # NaN rows are never shown in the layers, so never restore them
     restore = ~loaded.position_is_nan
-    keep = np.zeros(len(tracks.data), dtype=bool)
+    keep = np.zeros(len(points_layer.data), dtype=bool)
     if frame is not None:
-        restore &= loaded_data[:, 1] == frame
-        keep = tracks.data[:, 1] != frame
-    data = np.concatenate([tracks.data[keep], loaded_data[restore]])
-    order = np.lexsort((data[:, 1], data[:, 0]))
-    data = data[order]
-
-    def merge_features(
-        current: pd.DataFrame, loaded: pd.DataFrame
-    ) -> pd.DataFrame:
-        # Add columns missing on either side as False,
-        # so pd.concat doesn't fill them with NaN
-        columns = current.columns.union(loaded.columns, sort=False)
-        merged = pd.concat(
-            [
-                current[keep].reindex(columns=columns, fill_value=False),
-                loaded[restore].reindex(columns=columns, fill_value=False),
-            ],
-            ignore_index=True,
-        )
-        return merged.iloc[order]
-
-    features = merge_features(points_layer.features, loaded_features)
-    track_features = merge_features(tracks.features, tracks_features(loaded))
-    # napari's auto-generated track_id is absent from the loaded features,
-    # so rebuild it from the merged data instead of zero-filling it
-    track_features["track_id"] = data[:, 0].astype(int)
+        restore &= loaded.data[:, 1] == frame
+        keep = points_layer.data[:, 0] != frame
+    data = np.concatenate([points_layer.data[keep], loaded.data[restore, 1:]])
+    # Add columns missing on either side as False,
+    # so pd.concat doesn't fill them with NaN
+    columns = points_layer.features.columns.union(
+        loaded_features.columns, sort=False
+    )
+    features = pd.concat(
+        [
+            points_layer.features[keep].reindex(
+                columns=columns, fill_value=False
+            ),
+            loaded_features[restore].reindex(
+                columns=columns, fill_value=False
+            ),
+        ],
+        ignore_index=True,
+    )
+    # Order rows by track, then frame, as on load
+    order = np.lexsort((data[:, 0], track_ids(loaded, features)))
     # Kept points keep their current symbol; restored points are derived
     # from their loaded edited flag, as on load
     loaded_edited = (
@@ -406,9 +392,9 @@ def reset_edits(points_layer: Points, frame: int | None = None) -> None:
     # observers once, via a dedicated event, after Points and Tracks are
     # consistent again.
     with points_layer.events.data.blocker():
-        points_layer.data = data[:, 1:].copy()
-        points_layer.features = features
+        points_layer.data = data[order]
+        points_layer.features = features.iloc[order]
         points_layer.symbol = symbols
         points_layer.selected_data = set()
-        set_tracks_layer_data(tracks, data, track_features)
+        sync_tracks_layer(points_layer)
     points_layer.events.edits_reset(frame=frame)
