@@ -265,3 +265,25 @@ def _sample_colormap(n: int, cmap_name: str) -> list[tuple]:
     cmap = ensure_colormap(cmap_name)
     samples = np.linspace(0, len(cmap.colors) - 1, n).astype(int)
     return [tuple(cmap.colors[i]) for i in samples]
+
+
+def color_feature(features: pd.DataFrame) -> str:
+    """Return the feature to color points, tracks and boxes by.
+
+    If poses of a single individual, color by keypoint, otherwise
+    color by individual (bboxes, or poses of multiple individuals).
+    """
+    if "keypoint" in features and features["individual"].nunique() == 1:
+        return "keypoint"
+    return "individual"
+
+
+def text_feature(features: pd.DataFrame) -> str:
+    """Return the feature to display as text on points and boxes.
+
+    If bboxes or poses with single keypoint, label with individual name,
+    otherwise label with keypoint names (poses with multiple keypoints).
+    """
+    if "keypoint" in features and features["keypoint"].nunique() > 1:
+        return "keypoint"
+    return "individual"

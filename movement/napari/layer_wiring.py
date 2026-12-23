@@ -29,7 +29,11 @@ from movement.napari.convert import (
     LoadedData,
     removed_points_mask,
 )
-from movement.napari.layer_styles import EDITED_POINT_SYMBOL, PointsStyle
+from movement.napari.layer_styles import (
+    EDITED_POINT_SYMBOL,
+    PointsStyle,
+    color_feature,
+)
 
 # Metadata keys stored on movement layers.
 # - MOVEMENT_LAYER_KEY holds the MovementLayerState of a movement Points
@@ -94,18 +98,6 @@ def active_movement_points_layer(viewer):
         if is_movement_points_layer(layer):
             return getattr(layer, "__wrapped__", layer)
     return None
-
-
-def color_feature(features: pd.DataFrame) -> str:
-    """Return the feature to color points, tracks and boxes by.
-
-    The color feature is "individual" by default. If the dataset has only
-    one individual and a "keypoint" column (i.e. it is a poses dataset),
-    the color feature is "keypoint".
-    """
-    if features["individual"].nunique() == 1 and "keypoint" in features:
-        return "keypoint"
-    return "individual"
 
 
 def tracks_features(loaded: LoadedData) -> pd.DataFrame:

@@ -4,7 +4,6 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 from napari.layers import Points, Shapes, Tracks
 from napari.settings import get_settings
 from napari.utils.notifications import show_error, show_warning
@@ -27,13 +26,18 @@ from movement.io.load import (
     load_dataset,
 )
 from movement.napari.convert import LoadedData, ds_to_napari_layers
-from movement.napari.layer_styles import BoxesStyle, PointsStyle, TracksStyle
+from movement.napari.layer_styles import (
+    BoxesStyle,
+    PointsStyle,
+    TracksStyle,
+    color_feature,
+    text_feature,
+)
 from movement.napari.layer_wiring import (
     MAX_FRAME_IDX_KEY,
     MOVEMENT_LAYER_KEY,
     MovementLayerState,
     add_edits_reset_event,
-    color_feature,
     connect_viewer_callbacks,
     frame_axis_is_sliced,
     on_points_data_changed,
@@ -276,13 +280,6 @@ class DataLoader(QWidget):
         settings.appearance.layer_tooltip_visibility = True
 
 
-def _text_feature(features: pd.DataFrame) -> str:
-    """Return the feature to display as text on the Points layer."""
-    if "keypoint" in features and features["keypoint"].nunique() > 1:
-        return "keypoint"
-    return "individual"
-
-
 def _make_points_layer(
     file_name: str,
     loaded: LoadedData,
@@ -292,7 +289,7 @@ def _make_points_layer(
     features = loaded.features
     # Define style for points layer
     points_style = PointsStyle(name=f"points: {file_name}")
-    points_style.set_text_by(feature=_text_feature(features))
+    points_style.set_text_by(feature=text_feature(features))
     points_style.set_color_by(
         feature=color_feature(features),
         features_df=features,
@@ -352,7 +349,7 @@ def _make_boxes_layer(
         name=f"boxes: {file_name}",
     )
     color = color_feature(features)
-    bboxes_style.set_text_by(feature=_text_feature(features))
+    bboxes_style.set_text_by(feature=text_feature(features))
     bboxes_style.set_color_by(feature=color, features_df=features)
 
     # Cast the factorized color feature to object dtype, to make napari
