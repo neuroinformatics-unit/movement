@@ -1,11 +1,13 @@
 """Reset dragged and deleted pose points to their loaded state."""
 
+import dataclasses
+
 import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
 from napari.components import ViewerModel
-from napari.layers import Points
+from napari.layers import Points, Tracks
 from qtpy.QtCore import QTimer
 from qtpy.QtWidgets import QApplication, QMessageBox
 
@@ -33,18 +35,19 @@ def loaded_poses_layers():
         "edited": np.array([True, False, False, False]),
     }
     loaded_features = pd.DataFrame(features)
+    tracks = Tracks(data.copy(), features=features)
     points = Points(
         data[:, 1:].copy(),
         features=features,
         metadata={
-            wiring.POINTS_LAYER_KEY: True,
-            wiring.LOADED_DATA_KEY: LoadedData(data.copy(), loaded_features),
+            wiring.MOVEMENT_LAYER_KEY: wiring.MovementLayerState(
+                LoadedData(data.copy(), loaded_features), tracks
+            ),
         },
     )
     wiring.add_edits_reset_event(points)
     viewer.add_layer(points)
-    tracks = viewer.add_tracks(data.copy(), features=features)
-    points.metadata[wiring.TRACKS_LAYER_KEY] = tracks
+    viewer.add_layer(tracks)
     wiring.set_point_symbol_by_edited(points)
     points.events.data.connect(wiring.on_points_data_changed)
     return points, tracks, data, features, viewer
@@ -99,22 +102,27 @@ def test_reset_restores_deleted_points_and_keeps_other_edits(
 def test_reset_skips_missing_loaded_positions(loaded_poses_layers, frame):
     """An originally missing point must stay absent after reset."""
     points, tracks, original, features, viewer = loaded_poses_layers
-    loaded_features = points.metadata[wiring.LOADED_DATA_KEY].features
+    state = points.metadata[wiring.MOVEMENT_LAYER_KEY]
+    loaded_features = state.loaded.features
     loaded_positions = np.vstack([original, [1, 2, np.nan, np.nan]])
-    points.metadata[wiring.LOADED_DATA_KEY] = LoadedData(
-        loaded_positions.copy(),
-        pd.concat(
-            [
-                loaded_features,
-                loaded_features.iloc[[-1]],
-            ],
-            ignore_index=True,
+    points.metadata[wiring.MOVEMENT_LAYER_KEY] = dataclasses.replace(
+        state,
+        loaded=LoadedData(
+            loaded_positions.copy(),
+            pd.concat(
+                [
+                    loaded_features,
+                    loaded_features.iloc[[-1]],
+                ],
+                ignore_index=True,
+            ),
         ),
     )
     wiring.reset_edits(points, frame=frame)
     np.testing.assert_array_equal(tracks.data, original)
     np.testing.assert_array_equal(
-        points.metadata[wiring.LOADED_DATA_KEY].data, loaded_positions
+        points.metadata[wiring.MOVEMENT_LAYER_KEY].loaded.data,
+        loaded_positions,
     )
     assert "position_is_nan" not in points.features
 
@@ -187,10 +195,15 @@ def test_reset_inactive_pose_keeps_active_timeline(loaded_poses_layers, qtbot):
         original[:, 1:].copy(),
         features={key: values.copy() for key, values in features.items()},
         metadata={
-            wiring.POINTS_LAYER_KEY: True,
-            wiring.LOADED_DATA_KEY: LoadedData(
-                original.copy(),
-                points.metadata[wiring.LOADED_DATA_KEY].features.copy(),
+            wiring.MOVEMENT_LAYER_KEY: wiring.MovementLayerState(
+                LoadedData(
+                    original.copy(),
+                    points.metadata[
+                        wiring.MOVEMENT_LAYER_KEY
+                    ].loaded.features.copy(),
+                ),
+                # No companion Tracks layer: this layer is never reset
+                tracks_layer=None,
             ),
             wiring.MAX_FRAME_IDX_KEY: 1,
         },
@@ -280,7 +293,7 @@ def test_loaded_state_roundtrip(
         return napari_layers_to_ds(
             points.data,
             points.features,
-            points.metadata[wiring.LOADED_DATA_KEY],
+            points.metadata[wiring.MOVEMENT_LAYER_KEY].loaded,
         )
 
     loaded = to_ds()
@@ -347,7 +360,7 @@ def test_reset_in_docked_widget(
     path, ds = valid_poses_path_and_ds()
     loaded_data_loader(path, ds, loader=loader)
     points = loader.points_layer
-    tracks = points.metadata[wiring.TRACKS_LAYER_KEY]
+    tracks = points.metadata[wiring.MOVEMENT_LAYER_KEY].tracks_layer
     original = tracks.data.copy()
     points.data[0, 1:] += 50
     points.events.data(action="changed", data_indices=(0,))

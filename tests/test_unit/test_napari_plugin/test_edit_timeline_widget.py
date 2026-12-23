@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.colors import to_rgba
+from napari.layers import Points
 from napari.layers.base import ActionType
 from napari.utils.theme import get_theme
 
@@ -16,8 +17,11 @@ from movement.napari.edit_timeline_widget import (
     MIN_VISIBLE_FRAMES,
     EditTimelineWidget,
 )
-from movement.napari.layer_wiring import removed_points
-from movement.napari.loader_widgets import LOADED_DATA_KEY
+from movement.napari.layer_wiring import (
+    MOVEMENT_LAYER_KEY,
+    MovementLayerState,
+    removed_points,
+)
 
 
 def _bar_colors(edit_timeline_widget):
@@ -316,7 +320,12 @@ def _layer_with_loaded_state(features, live_rows, position_is_nan):
     loaded_data = np.zeros((len(features), 4))
     loaded_data[position_is_nan, 2:] = np.nan
     return Mock(
-        metadata={LOADED_DATA_KEY: LoadedData(loaded_data, features)},
+        spec=Points,
+        metadata={
+            MOVEMENT_LAYER_KEY: MovementLayerState(
+                LoadedData(loaded_data, features), tracks_layer=None
+            )
+        },
         data=np.array([[i, 0.0, 0.0] for i in live_rows]).reshape(-1, 3),
         features=features.iloc[live_rows].reset_index(drop=True),
     )
@@ -413,7 +422,7 @@ def _saved_removals(layer):
     ds = napari_layers_to_ds(
         points_as_napari=layer.data,
         features=layer.features,
-        loaded=layer.metadata[LOADED_DATA_KEY],
+        loaded=layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     removed = (ds["edited"] & ds["position"].isnull().all("space")).transpose(
         "time", "keypoint", "individual"

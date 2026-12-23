@@ -695,8 +695,8 @@ and is structured as follows:
   layers and the viewer. These callbacks are defined outside the widgets because
   they must remain active for as long as the viewer or the layer exists (rather than
   sharing lifetime with a widget that can be closed). The module also defines
-  relevant metadata keys for `movement` layers (e.g. `POINTS_LAYER_KEY`,
-  `TRACKS_LAYER_KEY`).
+  relevant metadata keys for `movement` layers (e.g. `MOVEMENT_LAYER_KEY`,
+  which holds a `MovementLayerState`).
 - {mod}`movement.napari.layer_styles`: dataclasses that encapsulate visual
   properties for each layer type.
 - {mod}`movement.napari.convert`: functions for converting `movement`

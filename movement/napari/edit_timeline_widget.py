@@ -28,7 +28,7 @@ from qtpy.QtWidgets import (
 
 from movement.napari.layer_wiring import (
     MAX_FRAME_IDX_KEY,
-    TRACKS_LAYER_KEY,
+    MOVEMENT_LAYER_KEY,
     active_movement_points_layer,
     frame_axis_is_sliced,
     is_movement_points_layer,
@@ -119,7 +119,8 @@ class EditControlsWidget(QWidget):
             # Only poses layers get the edits_reset event, so only they
             # can be reset
             and hasattr(layer.events, "edits_reset")
-            and layer.metadata.get(TRACKS_LAYER_KEY) in self.viewer.layers
+            and layer.metadata[MOVEMENT_LAYER_KEY].tracks_layer
+            in self.viewer.layers
         ):
             return layer
         return None

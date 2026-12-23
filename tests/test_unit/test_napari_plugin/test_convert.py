@@ -12,7 +12,7 @@ from movement.napari.convert import (
     ds_to_napari_layers,
     napari_layers_to_ds,
 )
-from movement.napari.layer_wiring import LOADED_DATA_KEY
+from movement.napari.layer_wiring import MOVEMENT_LAYER_KEY
 
 
 def set_some_confidence_values_to_nan(ds, individuals, time):
@@ -342,7 +342,7 @@ def test_napari_layers_to_ds(
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
         features=loader.points_layer.features,
-        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
 
     xr.testing.assert_equal(ds, _nan_confidence_at_nan_pos(ds_loaded))
@@ -479,7 +479,7 @@ def test_edited_pose_napari_layers(
     ds = napari_layers_to_ds(
         points_as_napari=loader.points_layer.data,
         features=loader.points_layer.features,
-        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     # check if `edited` is boolean
     assert ds["edited"].dtype == bool
@@ -586,7 +586,7 @@ def test_removed_pose_napari_layers_restores_nans(
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
 
     # Removed points are restored as NaN; nothing is dropped from the
@@ -655,7 +655,7 @@ def test_removed_point_marked_edited(
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     # check if `edited` is boolean
     assert ds["edited"].dtype == bool
@@ -710,7 +710,7 @@ def test_removed_pose_napari_layers_drops_empty_coord(
     ds = napari_layers_to_ds(
         points_as_napari=points,
         features=features,
-        loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+        loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     # No point was ever dragged, so the live features never gained an
     # `edited` key: deletion alone does not add the variable.
@@ -762,7 +762,7 @@ def test_removed_pose_napari_layers_empty_ds(
         napari_layers_to_ds(
             points_as_napari=points,
             features=features,
-            loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
 
 
@@ -851,7 +851,7 @@ class TestRoundTrip:
         saved = napari_layers_to_ds(
             points_as_napari=loader.points_layer.data,
             features=loader.points_layer.features,
-            loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
         xr.testing.assert_identical(saved.confidence, expected)
 
@@ -911,7 +911,7 @@ class TestRoundTrip:
         ds = napari_layers_to_ds(
             points_as_napari=points,
             features=features,
-            loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
         # Only the edited point is flagged
         assert ds["edited"].sel(point)
@@ -939,14 +939,14 @@ class TestRoundTrip:
         loader = loaded_data_loader(filepath, ds_in)
 
         # The keypoint survives loading; it is lost only on conversion back.
-        loaded = loader.points_layer.metadata[LOADED_DATA_KEY]
+        loaded = loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
         assert "left" in loaded.features["keypoint"].unique()
 
         # No edits: hand the live layers straight back.
         ds_out = napari_layers_to_ds(
             points_as_napari=loader.points_layer.data,
             features=loader.points_layer.features,
-            loaded=loader.points_layer.metadata[LOADED_DATA_KEY],
+            loaded=loader.points_layer.metadata[MOVEMENT_LAYER_KEY].loaded,
         )
 
         assert "left" not in ds_out.coords["keypoint"]

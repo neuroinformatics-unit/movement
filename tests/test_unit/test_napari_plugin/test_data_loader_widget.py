@@ -38,8 +38,8 @@ from qtpy.QtWidgets import (
 from movement.io.load import get_supported_source_software
 from movement.napari.convert import LoadedData
 from movement.napari.layer_wiring import (
-    LOADED_DATA_KEY,
     MAX_FRAME_IDX_KEY,
+    MOVEMENT_LAYER_KEY,
     on_points_data_changed,
     set_point_symbol_by_edited,
     update_frame_slider_range,
@@ -378,7 +378,7 @@ def test_on_load_clicked_with_valid_file_path(
     # loaded data stored in its metadata
     points_layer = viewer.layers[0]
     assert points_layer.name == f"points: {file_path.name}"
-    loaded = points_layer.metadata[LOADED_DATA_KEY]
+    loaded = points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
     assert isinstance(loaded, LoadedData)
     assert loaded.data.shape == tracks_array_shape
     # Only bboxes datasets add a boxes layer

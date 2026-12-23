@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from napari.layers import Points
+from napari.layers import Points, Tracks
 from napari.settings import get_settings
 from napari.utils.notifications import show_error, show_warning
 from napari.viewer import Viewer
@@ -29,10 +29,9 @@ from movement.io.load import (
 from movement.napari.convert import LoadedData, ds_to_napari_layers
 from movement.napari.layer_styles import BoxesStyle, PointsStyle, TracksStyle
 from movement.napari.layer_wiring import (
-    LOADED_DATA_KEY,
     MAX_FRAME_IDX_KEY,
-    POINTS_LAYER_KEY,
-    TRACKS_LAYER_KEY,
+    MOVEMENT_LAYER_KEY,
+    MovementLayerState,
     add_edits_reset_event,
     color_feature,
     connect_viewer_callbacks,
@@ -221,8 +220,13 @@ class DataLoader(QWidget):
 
         # Add the data as a points and a tracks layers,
         # and a boxes layer if the dataset is a bounding boxes one
-        self._add_points_layer(loaded, color, text)
-        self._add_tracks_layer(loaded, color)
+        # Build the Tracks layer first: the Points layer's state references
+        # it, and widgets read that state as soon as the Points layer is
+        # inserted. Add it after the Points layer to keep the layer order.
+        self.tracks_layer = self._make_tracks_layer(loaded, color)
+        self._add_points_layer(loaded, self.tracks_layer, color, text)
+        self.viewer.add_layer(self.tracks_layer)
+        logger.info("Added tracked dataset as a napari Tracks layer.")
         if bboxes is not None:
             self._add_boxes_layer(loaded, bboxes, color, text)
 
@@ -242,7 +246,11 @@ class DataLoader(QWidget):
         ][-1]
 
     def _add_points_layer(
-        self, loaded: LoadedData, color_feature: str, text_feature: str
+        self,
+        loaded: LoadedData,
+        tracks_layer: Tracks,
+        color_feature: str,
+        text_feature: str,
     ):
         """Add the tracked data to the viewer as a Points layer."""
         # Define style for points layer
@@ -261,8 +269,7 @@ class DataLoader(QWidget):
             features=loaded.features.iloc[not_nan, :],
             metadata={
                 MAX_FRAME_IDX_KEY: max(loaded.data[:, 1]),
-                POINTS_LAYER_KEY: True,
-                LOADED_DATA_KEY: loaded,
+                MOVEMENT_LAYER_KEY: MovementLayerState(loaded, tracks_layer),
             },
             **points_style.as_kwargs(),
         )
@@ -286,8 +293,10 @@ class DataLoader(QWidget):
 
         logger.info("Added tracked dataset as a napari Points layer.")
 
-    def _add_tracks_layer(self, loaded: LoadedData, color_feature: str):
-        """Add the tracked data to the viewer as a Tracks layer."""
+    def _make_tracks_layer(
+        self, loaded: LoadedData, color_feature: str
+    ) -> Tracks:
+        """Build a Tracks layer of the tracked data."""
         # Define style for tracks layer
         tracks_style = TracksStyle(
             name=f"tracks: {self.file_name}",
@@ -300,17 +309,13 @@ class DataLoader(QWidget):
 
         tracks_style.set_color_by(feature=f"{color_feature}_factorized")
 
-        # Add data as a tracks layer
         not_nan = ~loaded.position_is_nan
-        self.tracks_layer = self.viewer.add_tracks(
+        return Tracks(
             loaded.data[not_nan, :],
             features=tracks_features(loaded).iloc[not_nan, :],
             metadata={MAX_FRAME_IDX_KEY: max(loaded.data[:, 1])},
             **tracks_style.as_kwargs(),
         )
-        # Let the Points layer's callback find its companion Tracks layer
-        self.points_layer.metadata[TRACKS_LAYER_KEY] = self.tracks_layer
-        logger.info("Added tracked dataset as a napari Tracks layer.")
 
     def _add_boxes_layer(
         self,
