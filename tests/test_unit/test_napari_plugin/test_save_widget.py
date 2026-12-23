@@ -1,15 +1,16 @@
 """Unit tests for the save widget in the napari plugin."""
 
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 import xarray as xr
 from qtpy.QtGui import QCloseEvent
 from qtpy.QtWidgets import QPushButton
 
-from movement.napari.loader_widgets import (
-    DATASET_ATTRS_KEY,
-    POINTS_FEATURES_KEY,
-    POINTS_LAYER_KEY,
+from movement.napari.layer_wiring import (
+    MOVEMENT_LAYER_KEY,
+    MovementLayerState,
 )
 from movement.napari.save_widget import (
     DISABLED_TOOLTIP,
@@ -44,9 +45,9 @@ def test_save_button_enabled_for_valid_points_layer(data_saver_widget):
     layer = viewer.add_points(
         name="points",
         metadata={
-            POINTS_LAYER_KEY: True,
-            POINTS_FEATURES_KEY: None,
-            DATASET_ATTRS_KEY: {},
+            MOVEMENT_LAYER_KEY: MovementLayerState(
+                loaded=Mock(), tracks_layer=Mock()
+            ),
         },
     )
     viewer.layers.selection.active = layer
@@ -65,9 +66,9 @@ def test_save_button_enabled_for_valid_points_layer(data_saver_widget):
         pytest.param(
             lambda v: v.add_points(
                 name="not from movement",
-                metadata={POINTS_FEATURES_KEY: None},
+                metadata={MOVEMENT_LAYER_KEY: None},
             ),
-            id="points_with_features_but_no_layer_key",
+            id="points_with_key_but_no_state",
         ),
         pytest.param(
             lambda v: v.add_image(np.zeros((10, 10)), name="an image"),
@@ -79,9 +80,9 @@ def test_save_button_disabled_for_invalid_layer(make_layer, data_saver_widget):
     """Test that selecting a layer that is not a movement points layer
     keeps the save button disabled with the default tooltip.
 
-    The ``points_with_features_but_no_layer_key`` case guards against
-    treating the mere presence of ``POINTS_FEATURES_KEY`` (even if
-    falsy/None) as a stand-in for "this layer was created by movement".
+    The ``points_with_key_but_no_state`` case guards against treating
+    the mere presence of ``MOVEMENT_LAYER_KEY`` (even if None) as a
+    stand-in for "this layer was created by movement".
     """
     viewer = data_saver_widget.viewer
 
@@ -122,9 +123,9 @@ def test_save_clicked_cancelled_dialog(data_saver_widget, mocker):
     layer = viewer.add_points(
         name="points",
         metadata={
-            POINTS_LAYER_KEY: True,
-            POINTS_FEATURES_KEY: None,
-            DATASET_ATTRS_KEY: {},
+            MOVEMENT_LAYER_KEY: MovementLayerState(
+                loaded=Mock(), tracks_layer=Mock()
+            ),
         },
     )
     viewer.layers.selection.active = layer
@@ -162,11 +163,11 @@ def test_save_round_trip(
     The ``dialog_name`` without a ".nc" suffix also covers the branch
     that appends it automatically.
     """
-    filepath, ds_loaded = valid_poses_path_and_ds
+    filepath, ds_loaded = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_loaded)
+    points_layer = loader.viewer.layers.selection.active
 
     data_saver_widget = DataSaver(loader.viewer)
-    loader.viewer.layers.selection.active = loader.points_layer
 
     out_path = tmp_path / "roundtrip.nc"
     mocker.patch(
@@ -179,7 +180,8 @@ def test_save_round_trip(
     assert out_path.exists()
     saved_ds = xr.open_dataset(out_path)
     xr.testing.assert_equal(saved_ds, ds_loaded)
-    assert saved_ds.attrs == loader.ds_attrs
+    loaded = points_layer.metadata[MOVEMENT_LAYER_KEY].loaded
+    assert saved_ds.attrs == loaded.attrs
 
 
 def test_save_failure_shows_error(
@@ -189,11 +191,10 @@ def test_save_failure_shows_error(
     mocker,
 ):
     """Test that a failure during saving shows an error notification."""
-    filepath, ds_loaded = valid_poses_path_and_ds
+    filepath, ds_loaded = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds_loaded)
 
     data_saver_widget = DataSaver(loader.viewer)
-    loader.viewer.layers.selection.active = loader.points_layer
 
     out_path = tmp_path / "roundtrip.nc"
     mocker.patch(
@@ -223,9 +224,9 @@ def test_close_event_disconnects_selection_signal(data_saver_widget):
     layer = viewer.add_points(
         name="points",
         metadata={
-            POINTS_LAYER_KEY: True,
-            POINTS_FEATURES_KEY: None,
-            DATASET_ATTRS_KEY: {},
+            MOVEMENT_LAYER_KEY: MovementLayerState(
+                loaded=Mock(), tracks_layer=Mock()
+            ),
         },
     )
     viewer.layers.selection.active = layer

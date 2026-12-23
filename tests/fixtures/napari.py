@@ -1,3 +1,4 @@
+import itertools
 import string
 from unittest.mock import Mock
 
@@ -8,8 +9,13 @@ from napari.components import ViewerModel
 from napari.layers.base import ActionType
 
 from movement.io import save_poses
-from movement.napari.layer_wiring import on_points_data_changed
-from movement.napari.loader_widgets import POINTS_LAYER_KEY, DataLoader
+from movement.napari.convert import LoadedData
+from movement.napari.layer_wiring import (
+    MOVEMENT_LAYER_KEY,
+    MovementLayerState,
+    on_points_data_changed,
+)
+from movement.napari.loader_widgets import DataLoader
 
 
 @pytest.fixture
@@ -20,124 +26,42 @@ def headless_napari_viewer():
 
 @pytest.fixture
 def valid_poses_path_and_ds(valid_poses_dataset, tmp_path):
-    """Return a (path, dataset) pair representing a poses dataset
-    with data for 10 frames.
+    """Return a factory of (path, dataset) pairs for a poses dataset.
 
-    The fixture is derived from the `valid_poses_dataset` fixture.
+    The dataset is derived from the `valid_poses_dataset` fixture, saved to a
+    DLC-csv file.
+
+    The factory accepts optional arguments:
+
+    - ``n_frames``: if given, keep only the first ``n_frames`` frames.
+    - ``nan_location``: a dictionary with ``time`` (one of "start",
+      "middle", "end"), ``individual`` and ``keypoint`` keys specifying
+      which positions to set to NaN, after slicing to ``n_frames``.
     """
-    out_path = tmp_path / "ds.csv"
-    save_poses.to_dlc_file(valid_poses_dataset, out_path)
-    return (out_path, valid_poses_dataset)
+    file_ids = itertools.count()  # Guarantee unique filenames
 
-
-@pytest.fixture
-def valid_poses_path_and_ds_short(valid_poses_dataset, tmp_path):
-    """Return a (path, dataset) pair representing a poses dataset
-    with data for 5 frames.
-
-    The fixture is derived from the `valid_poses_dataset` fixture.
-    """
-    # Modify the dataset to have only 5 frames
-    valid_poses_dataset = valid_poses_dataset.sel(time=slice(0, 5))
-
-    # Export as a DLC-csv file
-    out_path = tmp_path / "ds_short.csv"
-    save_poses.to_dlc_file(
-        valid_poses_dataset, out_path, split_individuals=False
-    )
-
-    return (out_path, valid_poses_dataset)
-
-
-@pytest.fixture
-def valid_poses_path_and_ds_with_localised_nans(valid_poses_dataset, tmp_path):
-    """Return a factory of (path, dataset) pairs representing
-    valid pose datasets with NaN values at specific locations.
-    """
-    # Make a deep-copy of the valid dataset to avoid modifying the
-    # original fixture
-    ds = valid_poses_dataset.copy(deep=True)
-
-    def _valid_poses_path_and_ds_with_localised_nans(
-        nan_location, filename="ds_with_nans.csv"
-    ):
-        """Return a valid poses dataset and corresponding file with NaN values
-        at specific locations.
-
-        The ``nan_location`` parameter is a dictionary that specifies which
-        coordinates to set to NaN.
-
-        The dataset is modified from the `valid_poses_dataset` which represents
-        2 individuals ("id_0" and "id_1") with up to 3 keypoints ("centroid",
-        "left", "right") moving in uniform linear motion for 10 frames in 2D
-        space.
-        """
-        # Express NaN location in time in "time" coordinates
-        if nan_location["time"] == "start":
-            time_point = 0
-        elif nan_location["time"] == "middle":
-            time_point = ds.coords["time"][ds.coords["time"].shape[0] // 2]
-        elif nan_location["time"] == "end":
-            time_point = ds.coords["time"][-1]
-
-        # Set the selected values to NaN
-        ds.position.loc[
-            {
-                "individual": nan_location["individual"],
-                "keypoint": nan_location["keypoint"],
-                "time": time_point,
-            }
-        ] = np.nan
-
-        # Export as a DLC-csv file
-        out_path = tmp_path / filename
-        save_poses.to_dlc_file(ds, out_path, split_individuals=False)
-
+    def _valid_poses_path_and_ds(*, n_frames=None, nan_location=None):
+        ds = valid_poses_dataset.copy(deep=True)
+        if n_frames is not None:
+            ds = ds.isel(time=slice(n_frames))
+        if nan_location is not None:
+            time_index = {
+                "start": 0,
+                "middle": ds.sizes["time"] // 2,
+                "end": -1,
+            }[nan_location["time"]]
+            ds.position.loc[
+                {
+                    "individual": nan_location["individual"],
+                    "keypoint": nan_location["keypoint"],
+                    "time": ds.coords["time"][time_index],
+                }
+            ] = np.nan
+        out_path = tmp_path / f"ds_{next(file_ids)}.csv"
+        save_poses.to_dlc_file(ds, out_path)
         return (out_path, ds)
 
-    return _valid_poses_path_and_ds_with_localised_nans
-
-
-@pytest.fixture
-def valid_poses_path_and_ds_nan_start(
-    valid_poses_path_and_ds_with_localised_nans,
-):
-    """Return a (path, dataset) pair representing a poses dataset
-    with 2 individuals ("id_0" and "id_1") and 3 keypoints
-    ("centroid", "left", "right") moving in uniform linear
-    motion for 10 frames in 2D space, with all NaN values for the
-    first frame.
-    """
-    out_path, ds = valid_poses_path_and_ds_with_localised_nans(
-        {
-            "time": "start",
-            "individual": ["id_0", "id_1"],
-            "keypoint": ["centroid", "left", "right"],
-        },
-        filename="ds_with_nan_start.csv",
-    )
-    return (out_path, ds)
-
-
-@pytest.fixture
-def valid_poses_path_and_ds_nan_end(
-    valid_poses_path_and_ds_with_localised_nans,
-):
-    """Return a (path, dataset) pair representing a poses dataset
-    with 2 individuals ("id_0" and "id_1") and 3 keypoints
-    ("centroid", "left", "right") moving in uniform linear
-    motion for 10 frames in 2D space, with all NaN values for the
-    last frame.
-    """
-    out_path, ds = valid_poses_path_and_ds_with_localised_nans(
-        {
-            "time": "end",
-            "individual": ["id_0", "id_1"],
-            "keypoint": ["centroid", "left", "right"],
-        },
-        filename="ds_with_nan_end.csv",
-    )
-    return (out_path, ds)
+    return _valid_poses_path_and_ds
 
 
 @pytest.fixture
@@ -218,30 +142,39 @@ def sample_features_with_factorized():
     return _sample_features_with_factorized
 
 
+def _point_index(points_layer, frame, keypoint, individual):
+    """Return the row of the point at ``frame`` for a keypoint and individual.
+
+    Matches on the layer's frame column, not the ``time`` feature, which
+    is in seconds when the dataset has an fps.
+    """
+    features = points_layer.features
+    return int(
+        np.flatnonzero(
+            (points_layer.data[:, 0] == frame)
+            & (features["keypoint"] == keypoint).to_numpy()
+            & (features["individual"] == individual).to_numpy()
+        )[0]
+    )
+
+
 @pytest.fixture
 def move_point():
     """Return a factory that simulates a user dragging a single point
-    to a new position in a loaded ``DataLoader``'s Points layer.
+    to a new position in a movement Points layer.
 
     Looks up the point by its ``frame``/``keypoint``/``individual``
     (rather than a raw row index), so callers don't need to reason
     about how NaN-filtering may have shifted row positions.
     """
 
-    def _move_point(loader, frame, keypoint, individual, new_y, new_x):
-        live_features = loader.points_layer.features
-        edit_idx = int(
-            np.flatnonzero(
-                (live_features["time"] == frame)
-                & (live_features["keypoint"] == keypoint)
-                & (live_features["individual"] == individual)
-            )[0]
-        )
-        loader.points_layer.data[edit_idx, 1] = new_y
-        loader.points_layer.data[edit_idx, 2] = new_x
+    def _move_point(points_layer, frame, keypoint, individual, new_y, new_x):
+        edit_idx = _point_index(points_layer, frame, keypoint, individual)
+        points_layer.data[edit_idx, 1] = new_y
+        points_layer.data[edit_idx, 2] = new_x
 
         mock_event = Mock()
-        mock_event.source = loader.points_layer
+        mock_event.source = points_layer
         mock_event.action = ActionType.CHANGED
         mock_event.data_indices = (edit_idx,)
         on_points_data_changed(mock_event)
@@ -252,7 +185,7 @@ def move_point():
 @pytest.fixture
 def remove_point():
     """Return a factory that simulates a user deleting a single point
-    from a loaded ``DataLoader``'s Points layer.
+    from a movement Points layer.
 
     Looks up the point by its ``frame``/``keypoint``/``individual``
     (rather than a raw row index), so callers don't need to reason
@@ -260,16 +193,9 @@ def remove_point():
     positions. Returns the row index that was removed.
     """
 
-    def _remove_point(loader, frame, keypoint, individual):
-        live_features = loader.points_layer.features
-        edit_idx = int(
-            np.flatnonzero(
-                (live_features["time"] == frame)
-                & (live_features["keypoint"] == keypoint)
-                & (live_features["individual"] == individual)
-            )[0]
-        )
-        loader.points_layer.remove([edit_idx])
+    def _remove_point(points_layer, frame, keypoint, individual):
+        edit_idx = _point_index(points_layer, frame, keypoint, individual)
+        points_layer.remove([edit_idx])
         return edit_idx
 
     return _remove_point
@@ -282,6 +208,7 @@ def loaded_data_loader(make_napari_viewer_proxy):
     By default, a DataLoader object is instantiated from scratch,
     but it also accepts an existing ``loader`` as an argument
     (this can be useful e.g. when it is owned by a ``MovementMetaWidget``).
+    The loaded Points layer is left active in the loader's viewer.
     """
 
     def _loaded_data_loader(filepath, ds, loader=None):
@@ -300,14 +227,26 @@ def loaded_data_loader(make_napari_viewer_proxy):
 
 
 @pytest.fixture
+def loaded_points_layer(loaded_data_loader):
+    """Return a factory of movement Points layers loaded via DataLoader."""
+
+    def _loaded_points_layer(filepath, ds):
+        """Return the Points layer of the input data, loaded via DataLoader."""
+        loader = loaded_data_loader(filepath, ds)
+        return loader.viewer.layers.selection.active
+
+    return _loaded_points_layer
+
+
+@pytest.fixture
 def loader_with_edited_point(
     valid_poses_path_and_ds, loaded_data_loader, move_point
 ):
     """Return a loaded ``DataLoader`` with one point dragged (edited)."""
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
     move_point(
-        loader,
+        loader.viewer.layers.selection.active,
         frame=2,
         keypoint="centroid",
         individual="id_0",
@@ -330,11 +269,12 @@ def loader_with_two_edited_individuals(
     behaviours of
     :class:`~movement.napari.edit_timeline_widget.EditTimelineWidget`.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
+    points_layer = loader.viewer.layers.selection.active
     for individual, frame in (("id_0", 2), ("id_1", 2), ("id_1", 5)):
         move_point(
-            loader,
+            points_layer,
             frame=frame,
             keypoint="centroid",
             individual=individual,
@@ -367,19 +307,29 @@ def add_movement_points():
 
     The layer has one point per entry in ``individuals`` (all at the
     origin), with the ``edited`` and ``individual`` features and the
-    metadata flag that mark it as a movement-loaded layer. Any extra
+    movement state (loaded as shown, with no Tracks layer) that marks
+    it as a movement-loaded layer. Any extra
     keyword arguments are forwarded to ``viewer.add_points``.
     """
 
     def _add(viewer, individuals=("id_0",), edited=None, **kwargs):
         n = len(individuals)
-        return viewer.add_points(
-            np.zeros((n, 2)),
-            features={
+        features = pd.DataFrame(
+            {
                 "edited": np.array([False] * n if edited is None else edited),
                 "individual": np.array(list(individuals)),
+                "time": np.zeros(n),
+            }
+        )
+        loaded = LoadedData(np.zeros((n, 4)), features)
+        return viewer.add_points(
+            np.zeros((n, 2)),
+            features=features,
+            metadata={
+                MOVEMENT_LAYER_KEY: MovementLayerState(
+                    loaded, tracks_layer=None
+                )
             },
-            metadata={POINTS_LAYER_KEY: True},
             **kwargs,
         )
 

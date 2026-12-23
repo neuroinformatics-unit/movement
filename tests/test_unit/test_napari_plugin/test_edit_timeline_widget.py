@@ -6,26 +6,35 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.colors import to_rgba
+from napari.layers import Points
 from napari.layers.base import ActionType
 from napari.utils.theme import get_theme
 
 from movement.io import save_dataset
-from movement.napari.convert import napari_layers_to_ds
+from movement.napari.convert import LoadedData, napari_layers_to_ds
 from movement.napari.edit_timeline_widget import (
     DRAG_THRESHOLD_PIXELS,
     MIN_VISIBLE_FRAMES,
     EditTimelineWidget,
 )
-from movement.napari.layer_wiring import removed_points
-from movement.napari.loader_widgets import (
-    DATASET_ATTRS_KEY,
-    POINTS_FEATURES_KEY,
+from movement.napari.layer_wiring import (
+    MOVEMENT_LAYER_KEY,
+    MovementLayerState,
+    edited_points,
+    removed_points,
 )
 
 
 def _bar_colors(edit_timeline_widget):
     """Return the RGBA colour of each drawn bar, as a list of tuples."""
-    return [tuple(bar.get_colors()[0]) for bar in edit_timeline_widget._bars]
+    bars = edit_timeline_widget._bars
+    return [] if bars is None else [tuple(c) for c in bars.get_colors()]
+
+
+def _n_bars(edit_timeline_widget):
+    """Return the number of drawn bars."""
+    bars = edit_timeline_widget._bars
+    return 0 if bars is None else len(bars.get_segments())
 
 
 @pytest.mark.parametrize(
@@ -311,13 +320,61 @@ def test_reselecting_the_active_layer_is_a_noop(
     redraw.assert_not_called()
 
 
-def _layer_with_loaded_state(features, live_rows):
-    """Mock a Points layer whose live rows are a subset of ``features``."""
+def _layer_with_loaded_state(features, live_rows, position_is_nan):
+    """Mock a Points layer whose live rows are a subset of ``features``.
+
+    Row ``i`` of ``features`` is loaded on frame ``i``.
+    ``position_is_nan`` marks the rows loaded with a NaN position.
+    """
+    loaded_data = np.zeros((len(features), 4))
+    loaded_data[:, 1] = np.arange(len(features))
+    loaded_data[position_is_nan, 2:] = np.nan
     return Mock(
-        metadata={POINTS_FEATURES_KEY: features},
+        spec=Points,
+        metadata={
+            MOVEMENT_LAYER_KEY: MovementLayerState(
+                LoadedData(loaded_data, features), tracks_layer=None
+            )
+        },
         data=np.array([[i, 0.0, 0.0] for i in live_rows]).reshape(-1, 3),
         features=features.iloc[live_rows].reset_index(drop=True),
     )
+
+
+def test_edited_points_lists_moved_then_removed():
+    """Dragged and removed points are listed by (frame, individual), one
+    row per point, dragged points first.
+    """
+    loaded_features = pd.DataFrame(
+        {
+            "time": [0, 0, 1, 1],
+            "keypoint": ["k0", "k1", "k0", "k1"],
+            "individual": ["a"] * 4,
+        }
+    )
+    loaded_data = np.array(
+        [[0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1]]
+    )
+    # Both keypoints of frame 0 were dragged; k1 of frame 1 was removed
+    live_features = loaded_features.iloc[:3].assign(edited=[True, True, False])
+    layer = Mock(
+        spec=Points,
+        metadata={
+            MOVEMENT_LAYER_KEY: MovementLayerState(
+                LoadedData(loaded_data, loaded_features), tracks_layer=None
+            )
+        },
+        data=loaded_data[:3, 1:],
+        features=live_features,
+    )
+
+    points = edited_points(layer)
+
+    assert list(points.itertuples(index=False, name=None)) == [
+        (0, "a"),
+        (0, "a"),
+        (1, "a"),
+    ]
 
 
 def test_removed_points_without_loaded_state():
@@ -354,12 +411,13 @@ def test_removed_point_maps_time_to_frame_index(
         {
             "time": times,
             "individual": ["id_0"] * n,
-            "position_is_nan": removed_before_load,
             "edited": removed_before_load,
         }
     )
     live_rows = [i for i in range(n) if i != removed_idx]
-    layer = _layer_with_loaded_state(features, live_rows)
+    layer = _layer_with_loaded_state(
+        features, live_rows, position_is_nan=removed_before_load
+    )
 
     frames, individuals = removed_points(layer)
 
@@ -383,12 +441,13 @@ def test_removed_points_ignores_points_not_removed(position_is_nan, edited):
         {
             "time": [0, 1],
             "individual": ["id_0", "id_0"],
-            "position_is_nan": [position_is_nan, False],
             "edited": [edited, False],
         }
     )
     live_rows = [1] if position_is_nan else [0, 1]
-    layer = _layer_with_loaded_state(features, live_rows)
+    layer = _layer_with_loaded_state(
+        features, live_rows, position_is_nan=[position_is_nan, False]
+    )
 
     frames, _ = removed_points(layer)
 
@@ -409,8 +468,7 @@ def _saved_removals(layer):
     ds = napari_layers_to_ds(
         points_as_napari=layer.data,
         features=layer.features,
-        features_with_nans=layer.metadata[POINTS_FEATURES_KEY],
-        attrs=layer.metadata[DATASET_ATTRS_KEY],
+        loaded=layer.metadata[MOVEMENT_LAYER_KEY].loaded,
     )
     removed = (ds["edited"] & ds["position"].isnull().all("space")).transpose(
         "time", "keypoint", "individual"
@@ -421,33 +479,33 @@ def _saved_removals(layer):
 
 
 def test_timeline_removals_match_saved_edits(
-    valid_poses_path_and_ds, loaded_data_loader, remove_point, tmp_path
+    valid_poses_path_and_ds, loaded_points_layer, remove_point, tmp_path
 ):
     """The timeline flags exactly the points that save marks as removed.
 
     Covers points removed in the current session and, after saving and
     reloading the file, points removed in an earlier session.
     """
-    filepath, ds_loaded = valid_poses_path_and_ds
-    loader = loaded_data_loader(filepath, ds_loaded)
-    remove_point(loader, frame=2, keypoint="centroid", individual="id_0")
-    remove_point(loader, frame=5, keypoint="left", individual="id_1")
+    filepath, ds_loaded = valid_poses_path_and_ds()
+    points_layer = loaded_points_layer(filepath, ds_loaded)
+    remove_point(points_layer, frame=2, keypoint="centroid", individual="id_0")
+    remove_point(points_layer, frame=5, keypoint="left", individual="id_1")
 
-    ds, saved = _saved_removals(loader.points_layer)
+    ds, saved = _saved_removals(points_layer)
     assert saved == [(2, "id_0"), (5, "id_1")]
-    assert _timeline_removals(loader.points_layer) == saved
+    assert _timeline_removals(points_layer) == saved
 
     # Reopen the saved file in a new session and remove one more point
     nc_path = tmp_path / "edited.nc"
     save_dataset(ds, nc_path)
-    loader = loaded_data_loader(
+    points_layer = loaded_points_layer(
         nc_path, ds.assign_attrs(source_software="movement")
     )
-    remove_point(loader, frame=7, keypoint="right", individual="id_0")
+    remove_point(points_layer, frame=7, keypoint="right", individual="id_0")
 
-    _, saved = _saved_removals(loader.points_layer)
+    _, saved = _saved_removals(points_layer)
     assert saved == [(2, "id_0"), (5, "id_1"), (7, "id_0")]
-    assert _timeline_removals(loader.points_layer) == saved
+    assert _timeline_removals(points_layer) == saved
 
 
 def test_layer_data_changed_ignores_other_layers(
@@ -550,20 +608,20 @@ def test_lanes_collapse_by_frame_or_split_by_individual(
     )
 
     # Edits are on frames {2, 5}; frame 2 is shared by both individuals.
-    assert len(edit_timeline_widget._bars) == 2
+    assert _n_bars(edit_timeline_widget) == 2
     assert list(edit_timeline_widget.ax.get_yticks()) == []
     assert edit_timeline_widget._lane_dividers == []
 
     edit_timeline_widget.set_show_individuals(True)
 
     # (2, id_0), (2, id_1) and (5, id_1) -> three separate bars.
-    assert len(edit_timeline_widget._bars) == 3
+    assert _n_bars(edit_timeline_widget) == 3
     assert len(edit_timeline_widget.ax.get_yticks()) == n_individuals
     assert len(edit_timeline_widget._lane_dividers) == n_individuals - 1
 
     edit_timeline_widget.set_show_individuals(False)
 
-    assert len(edit_timeline_widget._bars) == 2
+    assert _n_bars(edit_timeline_widget) == 2
     assert edit_timeline_widget._lane_dividers == []
 
 
@@ -625,9 +683,10 @@ def test_removal_shown_on_timeline_created_after_it(
     created, e.g. when the first edit auto-expands the edit section.
     Reopening a closed timeline is covered in test_meta_widget.py.
     """
-    filepath, ds = valid_poses_path_and_ds
+    filepath, ds = valid_poses_path_and_ds()
     loader = loaded_data_loader(filepath, ds)
-    remove_point(loader, frame=3, keypoint="centroid", individual="id_0")
+    points_layer = loader.viewer.layers.selection.active
+    remove_point(points_layer, frame=3, keypoint="centroid", individual="id_0")
 
     timeline = EditTimelineWidget(loader.viewer)
 

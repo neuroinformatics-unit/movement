@@ -1,16 +1,14 @@
 """Widget for saving movement datasets from napari layers."""
 
-from napari.layers import Points
 from napari.utils.notifications import show_error, show_info
 from napari.viewer import Viewer
 from qtpy.QtWidgets import QFileDialog, QFormLayout, QPushButton, QWidget
 
 from movement.io import save_dataset
 from movement.napari.convert import napari_layers_to_ds
-from movement.napari.loader_widgets import (
-    DATASET_ATTRS_KEY,
-    POINTS_FEATURES_KEY,
-    POINTS_LAYER_KEY,
+from movement.napari.layer_wiring import (
+    MOVEMENT_LAYER_KEY,
+    is_movement_points_layer,
 )
 from movement.utils.logging import logger
 from movement.validators.files import validate_file_path
@@ -51,7 +49,7 @@ class DataSaver(QWidget):
     def _update_save_button_state(self):
         """Enable the save button only when a valid points layer is active."""
         layer = self.viewer.layers.selection.active
-        is_valid = self._is_valid_points_layer(layer)
+        is_valid = is_movement_points_layer(layer)
         self.save_button.setEnabled(is_valid)
         self.save_button.setToolTip(
             ENABLED_TOOLTIP if is_valid else DISABLED_TOOLTIP
@@ -89,8 +87,7 @@ class DataSaver(QWidget):
             ds = napari_layers_to_ds(
                 points_as_napari=layer.data,
                 features=layer.features,
-                features_with_nans=layer.metadata[POINTS_FEATURES_KEY],
-                attrs=layer.metadata[DATASET_ATTRS_KEY],
+                loaded=layer.metadata[MOVEMENT_LAYER_KEY].loaded,
             )
             save_dataset(ds, valid_path)
         except Exception as e:
@@ -99,9 +96,3 @@ class DataSaver(QWidget):
 
         logger.info(f"Saved dataset to '{valid_path}'.")
         show_info(f"Saved dataset to '{valid_path}'.")
-
-    def _is_valid_points_layer(self, layer) -> bool:
-        """Return True if the layer is a points layer with tracked data."""
-        return isinstance(layer, Points) and layer.metadata.get(
-            POINTS_LAYER_KEY, False
-        )
