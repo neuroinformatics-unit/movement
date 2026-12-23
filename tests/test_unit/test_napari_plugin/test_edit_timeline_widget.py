@@ -315,9 +315,11 @@ def test_reselecting_the_active_layer_is_a_noop(
 def _layer_with_loaded_state(features, live_rows, position_is_nan):
     """Mock a Points layer whose live rows are a subset of ``features``.
 
+    Row ``i`` of ``features`` is loaded on frame ``i``.
     ``position_is_nan`` marks the rows loaded with a NaN position.
     """
     loaded_data = np.zeros((len(features), 4))
+    loaded_data[:, 1] = np.arange(len(features))
     loaded_data[position_is_nan, 2:] = np.nan
     return Mock(
         spec=Points,

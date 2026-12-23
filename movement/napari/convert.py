@@ -208,6 +208,16 @@ class LoadedData:
         return np.isnan(self.data).any(axis=1)
 
     @cached_property
+    def time_coords(self) -> np.ndarray:
+        """Time coordinates of the loaded dataset indexed by frame.
+
+        A napari frame is a position along the sorted time axis, as built
+        by :func:`ds_to_napari_layers`, so ``time_coords[frame]`` is that
+        frame's time.
+        """
+        return np.sort(self.features["time"].unique())
+
+    @cached_property
     def max_frame_idx(self) -> int:
         """Last frame index, incl. frames whose positions are all NaN."""
         return int(self.data[:, 1].max())
@@ -215,7 +225,9 @@ class LoadedData:
     @cached_property
     def point_keys(self) -> "LoadedPointKeys":
         """Keys matching the loaded points to live napari points."""
-        return LoadedPointKeys.from_features(self.features)
+        return LoadedPointKeys.from_features(
+            self.features, self.data[:, 1].astype(np.int64)
+        )
 
 
 @dataclass(frozen=True)
@@ -241,16 +253,15 @@ class LoadedPointKeys:
 
     @classmethod
     def from_features(
-        cls, features_with_nans: pd.DataFrame
+        cls, features_with_nans: pd.DataFrame, frames: np.ndarray
     ) -> "LoadedPointKeys":
-        """Build keys for every row of the loaded features table."""
-        # Frame index is the time's position along the sorted time axis,
-        # matching the frame column built by ds_to_napari_layers
-        times = np.sort(features_with_nans["time"].unique())
-        frames = np.searchsorted(times, features_with_nans["time"])
-        keys = frames.astype(np.int64)
+        """Build keys for every row of the loaded features table.
+
+        ``frames`` is the frame index of each row.
+        """
+        keys = frames
         id_columns = []
-        n_keys = len(times)
+        n_keys = int(frames.max(initial=-1)) + 1
         for col in ("keypoint", "individual"):
             if col in features_with_nans:
                 codes, uniques = pd.factorize(features_with_nans[col])
@@ -341,7 +352,9 @@ def napari_layers_to_ds(
     ------
     ValueError
         If no keypoint or individual has any data left, i.e. all
-        points have been removed from the dataset.
+        points have been removed from the dataset, or if a point is on
+        a frame outside the loaded data (e.g. one added beyond its last
+        frame, when a longer layer extends the frame slider).
     NotImplementedError
         If the napari Points layer data does not represent a pose dataset.
 
@@ -391,7 +404,7 @@ def napari_layers_to_ds(
         )
 
     # Get full coordinates from the original features with NaNs
-    time_coords = np.sort(loaded.features["time"].unique())
+    time_coords = loaded.time_coords
     coords = {
         "time": time_coords,
         "space": ["x", "y"],
@@ -410,7 +423,17 @@ def napari_layers_to_ds(
     # features["time"] may become stale when users add points
     # in napari because new points inherit the features of the
     # last selected point.
-    position_df["time"] = time_coords[position_df["frame"].astype(int)]
+    frames = position_df["frame"].astype(int)
+    outside = (frames < 0) | (frames >= len(time_coords))
+    if outside.any():
+        raise logger.error(
+            ValueError(
+                "Cannot save points on frames outside the loaded data "
+                f"(frames 0 to {len(time_coords) - 1}). Points found on "
+                f"frames {sorted(set(frames[outside].tolist()))}."
+            )
+        )
+    position_df["time"] = time_coords[frames]
     # (assign returns a copy, leaving the live layer's features intact)
     features = features.assign(time=position_df["time"].to_numpy())
 

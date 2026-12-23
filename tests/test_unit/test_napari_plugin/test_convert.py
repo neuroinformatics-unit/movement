@@ -420,6 +420,34 @@ def test_added_point_with_stale_time_feature(valid_poses_dataset):
     xr.testing.assert_equal(reconstructed_ds, expected_ds)
 
 
+@pytest.mark.parametrize(
+    "after_last", [True, False], ids=["after_last_frame", "before_first_frame"]
+)
+def test_point_outside_loaded_frames_raises(valid_poses_dataset, after_last):
+    """Test that saving a point on a frame outside the loaded data, e.g.
+    one added when a longer layer extends the frame slider, raises a
+    clear error instead of an IndexError.
+    """
+    ds = valid_poses_dataset
+    napari_tracks, _, features = ds_to_napari_layers(ds)
+    last_frame = ds.sizes["time"] - 1
+    frame = last_frame + 3 if after_last else -1
+    # Add a copy of the first point, outside the loaded frames
+    napari_points = np.vstack((napari_tracks[:, 1:], [[frame, 1.0, 2.0]]))
+    live_features = pd.concat(
+        (features, features.iloc[[0]]), ignore_index=True
+    )
+
+    with pytest.raises(
+        ValueError, match=rf"frames 0 to {last_frame}.*\[{frame}\]"
+    ):
+        napari_layers_to_ds(
+            napari_points,
+            live_features,
+            LoadedData(napari_tracks, features, ds.attrs),
+        )
+
+
 @pytest.mark.parametrize("dtype", [float, object])
 def test_missing_edited_flags_load_as_false(valid_poses_dataset, dtype):
     """Test that NaN ``edited`` flags are loaded as ``False``.
