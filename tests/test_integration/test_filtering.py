@@ -1,7 +1,10 @@
+import json
+
 import pytest
 
 from movement.filtering import (
     filter_by_confidence,
+    filter_by_displacement,
     interpolate_over_time,
     savgol_filter,
 )
@@ -78,3 +81,26 @@ def test_nan_propagation_through_filters(sample_dataset, window, helpers):
         }
     )
     assert helpers.count_nans(sample_dataset.position) == 0
+
+
+def test_filter_by_displacement_pipeline(sample_dataset, helpers):
+    """Test chaining confidence, displacement, and interpolation filters."""
+    pos_conf = filter_by_confidence(
+        sample_dataset.position, sample_dataset.confidence
+    )
+    pos_disp = filter_by_displacement(
+        pos_conf,
+        max_displacement=50.0,
+        mode="bidirectional",
+        max_cluster_size=3,
+    )
+    assert helpers.count_nans(pos_disp) >= helpers.count_nans(pos_conf)
+
+    pos_interp = interpolate_over_time(pos_disp, fill_value="extrapolate")
+    assert helpers.count_nans(pos_interp) == 0
+    ops = [entry["operation"] for entry in json.loads(pos_interp.attrs["log"])]
+    assert ops == [
+        "filter_by_confidence",
+        "filter_by_displacement",
+        "interpolate_over_time",
+    ]
