@@ -331,3 +331,31 @@ def test_angle_to_normal(
         data=np.isclose(egocentric_angles, angles_to_support), deep=True
     )
     xr.testing.assert_equal(should_be_same_as_egocentric, values_are_close)
+
+
+@pytest.mark.parametrize("egocentric", [False, True])
+def test_angle_to_nearest_point_nan(
+    unit_square: BaseRegionOfInterest,
+    egocentric: bool,
+) -> None:
+    positions = sample_position_array()
+    point = positions.sel(keypoint="midpt", drop=True).copy()
+
+    point.values[1] = [np.nan, 0.5]
+    point.values[2] = [0.5, np.nan]
+    point.values[3] = [np.nan, np.nan]
+
+    if egocentric:
+        forward_vector = compute_forward_vector(positions, "left", "right")
+        angles = unit_square.compute_egocentric_angle_to_nearest_point(
+            forward_vector, point, in_degrees=True
+        )
+        expected = [0.0, np.nan, np.nan, np.nan, np.nan]
+    else:
+        angles = unit_square.compute_allocentric_angle_to_nearest_point(
+            point, in_degrees=True
+        )
+        expected = [-135.0, np.nan, np.nan, np.nan, np.nan]
+
+    expected_output = xr.DataArray(expected, dims=["time"])
+    xr.testing.assert_allclose(angles, expected_output)
