@@ -1,5 +1,6 @@
 """Test suite for the sample_data module."""
 
+import hashlib
 import logging
 from contextlib import nullcontext as does_not_raise
 from pathlib import Path
@@ -7,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pooch
 import pytest
+from requests.exceptions import ConnectionError as RequestsConnectionError
 from requests.exceptions import RequestException
 from xarray import Dataset
 
@@ -229,6 +231,119 @@ def test_fetch_with_http_fallback(
     # each side effect corresponds to exactly one fetch attempt
     assert mock_fetch.call_count == len(side_effect)
     assert SAMPLE_DATA.base_url == f"{end_url}/"
+
+
+# Registry entry used to exercise the real SAMPLE_DATA.fetch offline
+REGISTRY_FILE = "poses/file.h5"
+FILE_CONTENT = b"sample data"
+HTTPS_URL = f"{DATA_URL}/{REGISTRY_FILE}"
+HTTP_URL = f"{HTTP_DATA_URL}/{REGISTRY_FILE}"
+# Download attempts per URL: the first one plus the configured retries
+ATTEMPTS = 1 + SAMPLE_DATA.retry_if_failed
+
+
+@pytest.fixture
+def offline_sample_data(monkeypatch, tmp_path):
+    """Point SAMPLE_DATA at an empty cache with a single registry entry,
+    starting from HTTPS, and mock out the sleep between retries.
+    """
+    monkeypatch.setattr(SAMPLE_DATA, "path", tmp_path)
+    monkeypatch.setattr(
+        SAMPLE_DATA,
+        "registry",
+        {REGISTRY_FILE: hashlib.sha256(FILE_CONTENT).hexdigest()},
+    )
+    monkeypatch.setattr(SAMPLE_DATA, "base_url", f"{DATA_URL}/")
+    with patch("pooch.core.time.sleep") as mock_sleep:
+        yield tmp_path, mock_sleep
+
+
+def make_downloader(outcomes):
+    """Return a mock Pooch downloader that, on each call, raises the next
+    outcome if it is an exception, or else writes it to the output file.
+    """
+    remaining = iter(outcomes)
+
+    def download(url, output_file, pooch_instance):
+        outcome = next(remaining)
+        if isinstance(outcome, type) and issubclass(outcome, Exception):
+            raise outcome
+        Path(output_file).write_bytes(outcome)
+
+    return MagicMock(side_effect=download)
+
+
+def test_sample_data_retries_are_bounded():
+    """Test that failed downloads are retried a small number of times."""
+    assert SAMPLE_DATA.retry_if_failed == 2
+
+
+@pytest.mark.parametrize(
+    "outcomes, expectation, expected_urls, end_url",
+    [
+        pytest.param(
+            [RequestsConnectionError, FILE_CONTENT],
+            does_not_raise(),
+            [HTTPS_URL] * 2,
+            DATA_URL,
+            id="transient_failure_recovers",
+        ),
+        pytest.param(
+            [RequestsConnectionError] * ATTEMPTS + [FILE_CONTENT],
+            does_not_raise(),
+            [HTTPS_URL] * ATTEMPTS + [HTTP_URL],
+            HTTP_DATA_URL,
+            id="https_fails_http_succeeds",
+        ),
+        pytest.param(
+            [RequestsConnectionError] * (2 * ATTEMPTS),
+            pytest.raises(RequestsConnectionError),
+            [HTTPS_URL] * ATTEMPTS + [HTTP_URL] * ATTEMPTS,
+            HTTP_DATA_URL,
+            id="permanent_failure_raises",
+        ),
+        pytest.param(
+            [b"corrupted", FILE_CONTENT],
+            does_not_raise(),
+            [HTTPS_URL] * 2,
+            DATA_URL,
+            id="hash_mismatch_recovers",
+        ),
+        pytest.param(
+            [b"corrupted"] * ATTEMPTS,
+            pytest.raises(ValueError, match="does not match"),
+            [HTTPS_URL] * ATTEMPTS,
+            DATA_URL,
+            id="hash_mismatch_raises",
+        ),
+    ],
+)
+def test_fetch_with_retries(
+    offline_sample_data, outcomes, expectation, expected_urls, end_url
+):
+    """Test that registry downloads are retried a bounded number of times
+    per URL, fall back to HTTP only on request errors, and only cache files
+    whose hash matches the registry.
+    """
+    cache_dir, mock_sleep = offline_sample_data
+    downloader = make_downloader(outcomes)
+    with expectation:
+        _fetch_with_http_fallback(REGISTRY_FILE, downloader=downloader)
+    assert [c.args[0] for c in downloader.call_args_list] == expected_urls
+    assert SAMPLE_DATA.base_url == f"{end_url}/"
+    # backoff only between retries of the same URL, not before the first
+    # attempt at each URL
+    assert mock_sleep.call_count == len(expected_urls) - len(
+        set(expected_urls)
+    )
+    cached_file = cache_dir / REGISTRY_FILE
+    if isinstance(expectation, does_not_raise):
+        assert cached_file.read_bytes() == FILE_CONTENT
+        # a cached file with a matching hash is not downloaded again
+        _fetch_with_http_fallback(REGISTRY_FILE, downloader=downloader)
+        assert downloader.call_count == len(expected_urls)
+    else:
+        assert not cached_file.exists()
 
 
 def test_list_datasets(sample_dataset_names):
