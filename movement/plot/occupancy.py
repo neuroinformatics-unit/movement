@@ -75,7 +75,7 @@ def plot_occupancy(
     keypoints, aggregated over all individuals.
 
     >>> from movement import sample_data
-    >>> from movement.plots import plot_occupancy
+    >>> from movement.plot import plot_occupancy
     >>> positions = sample_data.fetch_dataset(
     ...     "DLC_two-mice.predictions.csv"
     ... ).position

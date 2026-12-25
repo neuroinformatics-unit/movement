@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 from scipy.signal import welch
 
 from movement import sample_data
-from movement.filtering import (
+from movement.clean import (
     interpolate_over_time,
     rolling_filter,
     savgol_filter,
@@ -115,7 +115,7 @@ def plot_raw_and_smooth_timeseries_and_psd(
 # %%
 # Smoothing with a rolling median filter
 # --------------------------------------
-# Using the :func:`movement.filtering.rolling_filter` function on the
+# Using the :func:`movement.clean.rolling_filter` function on the
 # ``position`` data variable, we can apply a rolling median filter
 # over a 0.1-second window (4 frames) to the wasp dataset.
 # As the ``window`` parameter is defined in *number of observations*,
@@ -126,7 +126,7 @@ def plot_raw_and_smooth_timeseries_and_psd(
 # Here we use the default ``statistic="median"`` option, which is a sensible
 # choice for smoothing time-series data while being robust to outliers.
 # You can also use
-# :func:`rolling_filter()<movement.filtering.rolling_filter>` to compute
+# :func:`rolling_filter()<movement.clean.rolling_filter>` to compute
 # the rolling mean, maximum, and minimum values (instead of the median), by
 # setting ``statistic`` to ``"mean"``, ``"max"``, or ``"min"``, respectively.
 
@@ -270,7 +270,7 @@ plot_raw_and_smooth_timeseries_and_psd(
 # %%
 # Smoothing with a Savitzky-Golay filter
 # --------------------------------------
-# Here we apply the :func:`movement.filtering.savgol_filter` function
+# Here we apply the :func:`movement.clean.savgol_filter` function
 # (a wrapper around :func:`scipy.signal.savgol_filter`), to the ``position``
 # data variable.
 # The Savitzky-Golay filter is a polynomial smoothing filter that can be

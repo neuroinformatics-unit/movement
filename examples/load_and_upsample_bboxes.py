@@ -19,7 +19,7 @@ import sleap_io as sio
 from matplotlib import pyplot as plt
 
 from movement import sample_data
-from movement.filtering import interpolate_over_time
+from movement.clean import interpolate_over_time
 from movement.io import load_bboxes, save_bboxes
 
 # %%
@@ -276,7 +276,7 @@ print(ds_nan.shape.isel(time=slice(0, 10), individual=0).data)
 # as well.
 #
 # We use the dataset with NaN values as an input to
-# :func:`movement.filtering.interpolate_over_time`.
+# :func:`movement.clean.interpolate_over_time`.
 ds_interp = ds_nan.copy()
 
 for data_array_str in ["position", "shape"]:

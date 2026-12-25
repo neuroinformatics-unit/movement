@@ -5,7 +5,7 @@ import pytest
 import xarray as xr
 
 from movement.io import load_dataset, load_poses, save_dataset, save_poses
-from movement.kinematics import compute_speed
+from movement.quantify import compute_speed
 
 
 @pytest.fixture(params=["dlc.h5", "dlc.csv"])

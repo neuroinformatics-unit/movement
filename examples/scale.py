@@ -22,12 +22,12 @@ from matplotlib import pyplot as plt
 from scipy.signal import find_peaks
 
 from movement import sample_data
-from movement.filtering import (
+from movement.clean import (
     filter_by_confidence,
     interpolate_over_time,
     rolling_filter,
 )
-from movement.kinematics import compute_pairwise_distances
+from movement.quantify import compute_pairwise_distances
 from movement.transforms import scale
 
 # %%
@@ -439,7 +439,7 @@ plt.show()
 # These trajectories give us a broad sense of limb movement, but we can go
 # further and quantify dynamics between limbs, such as the inter-limb
 # distances in real-world units using
-# :func:`movement.kinematics.compute_pairwise_distances`. Here, we again use
+# :func:`movement.quantify.compute_pairwise_distances`. Here, we again use
 # the toe keypoints to compare the anterior-posterior separation of the fore-
 # and hindpaw pairs.
 

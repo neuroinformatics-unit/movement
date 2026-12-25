@@ -15,11 +15,11 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 from movement import sample_data
-from movement.kinematics import (
+from movement.plot import plot_centroid_trajectory
+from movement.quantify import (
     compute_forward_vector,
     compute_forward_vector_angle,
 )
-from movement.plots import plot_centroid_trajectory
 from movement.utils.vector import cart2pol, pol2cart
 
 # %%
@@ -53,7 +53,7 @@ position = ds.position.squeeze()
 # as part of the sample dataset.
 #
 # The :func:`plot_centroid_trajectory()\
-# <movement.plots.plot_centroid_trajectory>`
+# <movement.plot.plot_centroid_trajectory>`
 # function can help you visualise the trajectory of any keypoint in the data.
 # Passing a list of keypoints, in this case ``["left_ear", "right_ear"]``,
 # will plot the centroid (midpoint) of the selected keypoints.
@@ -232,7 +232,7 @@ print(head_to_snout_cart)
 # Compute the "forward" vector
 # ----------------------------
 # We can also estimate the head direction using the
-# :func:`compute_forward_vector()<movement.kinematics.compute_forward_vector>`
+# :func:`compute_forward_vector()<movement.quantify.compute_forward_vector>`
 # function, which takes a different approach to the one we used above:
 # it accepts a pair of bilaterally symmetric keypoints and
 # computes the vector that originates at the midpoint between the keypoints
@@ -269,7 +269,7 @@ print(forward_vector)
 
 # %%
 # You can use
-# :func:`compute_forward_vector()<movement.kinematics.compute_forward_vector>`
+# :func:`compute_forward_vector()<movement.quantify.compute_forward_vector>`
 # to compute the perpendicular vector to any line connecting two bilaterally
 # symmetric keypoints.
 # For example, you could estimate the forward direction for the pelvis given
@@ -277,7 +277,7 @@ print(forward_vector)
 #
 # Specifically for the head direction vector, you may also use the alias
 # :func:`compute_head_direction_vector()\
-# <movement.kinematics.compute_head_direction_vector>`,
+# <movement.quantify.compute_head_direction_vector>`,
 # which makes the intent of the function clearer.
 
 # %%
@@ -289,7 +289,7 @@ print(forward_vector)
 # we did with the head-to-snout vector, i.e., by converting the vector to
 # polar coordinates and extracting the ``phi`` coordinate. However, it's
 # more convenient to use the :func:`compute_forward_vector_angle()\
-# <movement.kinematics.compute_forward_vector_angle>` function, which
+# <movement.quantify.compute_forward_vector_angle>` function, which
 # by default would return the same ``phi`` angle.
 
 forward_vector_angle = compute_forward_vector_angle(

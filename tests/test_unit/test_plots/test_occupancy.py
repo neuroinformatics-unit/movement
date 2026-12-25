@@ -7,7 +7,7 @@ import pytest
 import xarray as xr
 from numpy.typing import ArrayLike
 
-from movement.plots import plot_occupancy
+from movement.plot import plot_occupancy
 
 
 def antidiagonal_matrix(diag_values: ArrayLike) -> np.ndarray:
