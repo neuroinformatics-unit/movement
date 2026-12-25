@@ -317,7 +317,7 @@ class EditTimelineWidget(QWidget):
         self._set_active_layer(active)
 
     def _on_layer_data_changed(self, event):
-        """Redraw after points on the active layer are moved or removed.
+        """Redraw after points on the active layer are moved, removed or added.
 
         ``on_points_data_changed`` (layer_wiring.py) is also connected to
         this event and sets the ``edited`` property that ``_redraw_bars``
@@ -327,7 +327,11 @@ class EditTimelineWidget(QWidget):
         """
         if event.source is not self.active_layer:
             return
-        if event.action in (ActionType.CHANGED, ActionType.REMOVED):
+        if event.action in (
+            ActionType.CHANGED,
+            ActionType.REMOVED,
+            ActionType.ADDED,
+        ):
             QTimer.singleShot(0, self._redraw_bars)
 
     def _on_edits_reset(self, event):

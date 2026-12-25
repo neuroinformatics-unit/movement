@@ -40,6 +40,8 @@ from movement.napari.layer_styles import EDITED_POINT_SYMBOL, PointsStyle
 #   including leading/trailing all-NaN frames (which are dropped from the
 #   napari layer data array).
 # The loaded-state values are never modified after loading.
+# - ADD_TARGET_KEY optionally holds the (individual, keypoint) pair that the
+#   next point added in napari will represent (see set_add_target).
 #
 # Poses Points layers also carry an extra ``events.edits_reset`` event
 # (see add_edits_reset_event), emitted by reset_edits once Points and
@@ -51,6 +53,7 @@ POINTS_POSITION_KEY: str = "movement_points_position"
 DATASET_ATTRS_KEY: str = "movement_dataset_attrs"
 TRACKS_LAYER_KEY: str = "movement_tracks_layer"
 MAX_FRAME_IDX_KEY: str = "movement_max_frame_idx"
+ADD_TARGET_KEY: str = "movement_add_target"
 
 
 # ---- Layer helpers -------------------------------------
@@ -240,7 +243,7 @@ def set_point_symbol_by_edited(layer: Points) -> None:
 def on_points_data_changed(event):
     """Keep the corresponding Tracks layer in sync with the Points layer.
 
-    Connected to ``points_layer.events.data``. Handles two actions:
+    Connected to ``points_layer.events.data``. Handles three actions:
 
     - ``ActionType.CHANGED`` (a point was dragged): sets the
       confidence score of moved points to NaN, marks them as
@@ -251,6 +254,9 @@ def on_points_data_changed(event):
     - ``ActionType.REMOVED`` (one or more points were deleted):
       removes the corresponding rows from
       the Tracks layer via `remove_from_tracks_layer`.
+    - ``ActionType.ADDED`` (a point was added): assigns it to a missing
+      individual-keypoint pair and flags it as edited, and adds a matching
+      row to the Tracks layer, via `add_points_to_layers`.
     """
     layer = event.source
     if not isinstance(layer, Points):
@@ -273,6 +279,236 @@ def on_points_data_changed(event):
     elif event.action == ActionType.REMOVED:
         removed_indices = list(event.data_indices)
         remove_from_tracks_layer(layer, removed_indices)
+
+    elif event.action == ActionType.ADDED:
+        if is_movement_points_layer(layer):
+            add_points_to_layers(layer, list(event.data_indices))
+
+
+def get_missing_combinations(
+    points_layer: Points, frame: int, exclude: tuple | list = ()
+) -> list[tuple[str, str]]:
+    """Return the individual-keypoint pairs with no live point on a frame.
+
+    Parameters
+    ----------
+    points_layer
+        A movement Points layer (poses).
+    frame
+        Frame index.
+    exclude
+        Row indices of the Points layer to ignore, e.g. points that
+        have just been added and do not have valid properties yet.
+
+    Returns
+    -------
+    list[tuple[str, str]]
+        The ``(individual, keypoint)`` pairs that exist in the loaded
+        dataset but have no point on ``frame`` in the layer, in the
+        order they appear in the loaded dataset.
+
+    """
+    loaded_props = points_layer.metadata[POINTS_PROPERTIES_KEY]
+    all_pairs = list(
+        dict.fromkeys(
+            zip(
+                loaded_props["individual"],
+                loaded_props["keypoint"],
+                strict=True,
+            )
+        )
+    )
+    on_frame = _frames_of(points_layer) == frame
+    on_frame[list(exclude)] = False
+    present = set(
+        zip(
+            np.asarray(points_layer.properties["individual"])[on_frame],
+            np.asarray(points_layer.properties["keypoint"])[on_frame],
+            strict=True,
+        )
+    )
+    return [pair for pair in all_pairs if pair not in present]
+
+
+def set_add_target(
+    points_layer: Points, individual: str, keypoint: str
+) -> None:
+    """Choose the individual-keypoint pair the next added point will be.
+
+    The choice is used (and cleared) by the next point added in napari.
+    If no target is set, the first missing pair on the frame is used.
+    """
+    points_layer.metadata[ADD_TARGET_KEY] = (individual, keypoint)
+
+
+def _frames_of(points_layer: Points) -> np.ndarray:
+    """Return the integer frame index of each row of the Points layer."""
+    return np.rint(points_layer.data[:, 0]).astype(int)
+
+
+def _choose_added_pairs(
+    points_layer: Points, added: list[int], n_frames: int
+) -> dict[int, tuple[str, str]]:
+    """Map each valid added point to the individual-keypoint pair it is.
+
+    Added points that are not valid (the pair already exists on that
+    frame, there is nothing missing on it, or it lies outside the loaded
+    frames) are left out, with a warning.
+    """
+    target = points_layer.metadata.pop(ADD_TARGET_KEY, None)
+    frames = _frames_of(points_layer)
+    accepted: dict[int, tuple[str, str]] = {}
+    for idx in added:
+        frame = int(frames[idx])
+        taken = {pair for i, pair in accepted.items() if frames[i] == frame}
+        missing = [
+            pair
+            for pair in get_missing_combinations(
+                points_layer, frame, exclude=added
+            )
+            if pair not in taken
+        ]
+        # Only the first added point uses the target, if any
+        pair = tuple(target) if target is not None else None
+        target = None
+        if pair is None and missing:
+            pair = missing[0]
+        if 0 <= frame < n_frames and pair in missing:
+            accepted[idx] = pair
+        else:
+            reason = (
+                f"there is no missing point to add on frame {frame}"
+                if pair is None or not 0 <= frame < n_frames
+                else f"this individual-keypoint pair already has a point on "
+                f"frame {frame}"
+            )
+            warnings.warn(f"Point not added: {reason}.", stacklevel=2)
+    return accepted
+
+
+def add_points_to_layers(points_layer: Points, added_indices: list) -> None:
+    """Turn points added in napari into valid movement edits.
+
+    napari gives a newly added point the properties of the last selected
+    point. This function instead:
+
+    - assigns the point to the target individual-keypoint pair (see
+      `set_add_target`), or to the first pair that is missing on the
+      frame where the point was placed;
+    - sets its ``time`` from that frame, ``confidence`` to NaN,
+      ``edited`` to True, and the symbol to ``EDITED_POINT_SYMBOL``;
+    - inserts the matching row in the Tracks layer, keeping both layers
+      sorted by (track, frame) and row-aligned;
+    - rejects (removes, with a warning) any point whose pair already
+      exists on its frame, or that falls outside the loaded frames.
+
+    Parameters
+    ----------
+    points_layer
+        A movement Points layer (poses).
+    added_indices
+        Row indices of the newly added points in the Points layer.
+
+    """
+    metadata = points_layer.metadata
+    loaded_props = metadata[POINTS_PROPERTIES_KEY]
+    loaded_pos = metadata.get(POINTS_POSITION_KEY)
+    if loaded_pos is None or "keypoint" not in loaded_props:
+        return  # not a poses layer
+
+    n_rows = len(points_layer.data)
+    added = sorted({int(i) % n_rows for i in added_indices})
+    tracks_layer = metadata[TRACKS_LAYER_KEY]
+    if len(tracks_layer.data) != n_rows - len(added):
+        return  # the added points are not in the Points layer, nothing to do
+    times = np.sort(loaded_props["time"].unique())
+    accepted = _choose_added_pairs(points_layer, added, len(times))
+
+    old_rows = [i for i in range(n_rows) if i not in added]
+    new_rows = list(accepted)
+    rows = old_rows + new_rows
+
+    # Points layer: new properties, symbols and positions
+    frames = _frames_of(points_layer)
+    props = {
+        key: np.asarray(values).copy()
+        for key, values in points_layer.properties.items()
+    }
+    props["confidence"] = props["confidence"].astype(float)
+    if "edited" not in props:
+        props["edited"] = np.zeros(n_rows, dtype=bool)
+    for idx, (individual, keypoint) in accepted.items():
+        props["individual"][idx] = individual
+        props["keypoint"][idx] = keypoint
+        props["time"][idx] = times[frames[idx]]
+        props["confidence"][idx] = np.nan
+        props["edited"][idx] = True
+    symbols = np.asarray(points_layer.symbol, dtype=object).copy()
+    symbols[new_rows] = EDITED_POINT_SYMBOL
+
+    # Tracks layer: append the new rows and properties
+    track_ids: dict[tuple[str, str], int] = {}
+    for track_id, pair in zip(
+        loaded_pos[:, 0],
+        zip(
+            loaded_props["individual"],
+            loaded_props["keypoint"],
+            strict=True,
+        ),
+        strict=True,
+    ):
+        track_ids.setdefault(pair, int(track_id))
+    new_tracks = np.array(
+        [[track_ids[accepted[i]], *points_layer.data[i]] for i in new_rows]
+    ).reshape(-1, 4)
+    tracks_data = np.concatenate([tracks_layer.data, new_tracks])
+    order = np.lexsort((tracks_data[:, 1], tracks_data[:, 0]))
+    track_props = {
+        key: np.concatenate(
+            [
+                np.asarray(values),
+                _new_track_property(
+                    key, new_tracks, props, new_rows, accepted, loaded_props
+                ),
+            ]
+        )[order]
+        for key, values in tracks_layer.properties.items()
+    }
+
+    # Both layers are sorted by (track, frame) and kept row-aligned.
+    # Observers of the data event are not notified of the rebuild.
+    with points_layer.events.data.blocker():
+        points_layer.data = points_layer.data[rows][order]
+        points_layer.properties = {
+            key: values[rows][order] for key, values in props.items()
+        }
+        points_layer.symbol = symbols[rows][order]
+        points_layer.selected_data = set()
+        set_tracks_layer_data(tracks_layer, tracks_data[order], track_props)
+
+
+def _new_track_property(
+    key: str,
+    new_tracks: np.ndarray,
+    props: dict,
+    new_rows: list[int],
+    accepted: dict[int, tuple[str, str]],
+    loaded_props: pd.DataFrame,
+) -> np.ndarray:
+    """Return the values of a Tracks layer property for the added points."""
+    if key == "track_id":
+        return new_tracks[:, 0].astype(int)
+    if key in props:
+        return props[key][new_rows]
+    # Other properties (e.g. colour codes) come from the loaded properties
+    values = []
+    for row in new_rows:
+        individual, keypoint = accepted[row]
+        same_pair = (loaded_props["individual"] == individual) & (
+            loaded_props["keypoint"] == keypoint
+        )
+        values.append(loaded_props.loc[same_pair, key].iloc[0])
+    return np.asarray(values)
 
 
 def sync_tracks_layer(points_layer, moved_indices):

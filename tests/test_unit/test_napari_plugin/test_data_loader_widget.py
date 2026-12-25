@@ -1086,7 +1086,6 @@ def test_on_points_data_changed_ignores_tracks_layer(
 @pytest.mark.parametrize(
     "action_type",
     [
-        ActionType.ADDED,
         ActionType.ADDING,
         ActionType.REMOVING,
         ActionType.CHANGING,
@@ -1099,10 +1098,10 @@ def test_on_points_data_changed_ignores_unhandled_action_types(
 
     Verifies that :func:`on_points_data_changed` leaves
     ``confidence`` untouched for action types it does not act on:
-    ``ADDING``, ``ADDED``, ``REMOVING``, and ``CHANGING``
-    (in-progress drag). The two action types it does handle,
-    ``ActionType.CHANGED`` (completed drag) and ``ActionType.REMOVED``
-    (completed removal), are covered elsewhere.
+    ``ADDING``, ``REMOVING``, and ``CHANGING`` (in-progress drag). The
+    action types it does handle, ``ActionType.CHANGED`` (completed drag),
+    ``ActionType.REMOVED`` (completed removal) and ``ActionType.ADDED``
+    (completed addition), are covered elsewhere.
     """
     filepath, ds_loaded = valid_poses_path_and_ds
     loader = loaded_data_loader(filepath, ds_loaded)
