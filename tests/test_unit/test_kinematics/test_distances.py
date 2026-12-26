@@ -207,3 +207,53 @@ def test_compute_pairwise_distances_with_invalid_input(
         compute_pairwise_distances(
             request.getfixturevalue(ds).position, dim, pairs
         )
+
+
+@pytest.mark.parametrize("dim", ["individual", "keypoint"])
+def test_compute_pairwise_distances_preserves_single_frame_time(
+    valid_poses_dataset, dim
+):
+    """Test that single-frame distances preserve the time dimension."""
+    position = valid_poses_dataset.position
+    pairs = {position[dim].values[0]: position[dim].values[1]}
+
+    expected = compute_pairwise_distances(position, dim, pairs).isel(time=[0])
+
+    actual = compute_pairwise_distances(position.isel(time=[0]), dim, pairs)
+
+    xr.testing.assert_identical(actual, expected)
+
+
+def test_compute_pairwise_distances_single_frame_single_keypoint(
+    valid_poses_dataset,
+):
+    """Test that singleton comparison dimensions are squeezed."""
+    position = valid_poses_dataset.position.isel(time=[0], keypoint=[0])
+    pairs = {"id_0": "id_1"}
+
+    result = compute_pairwise_distances(position, "individual", pairs)
+
+    assert result.dims == ("time",)
+    xr.testing.assert_identical(result.time, position.time)
+
+    expected = np.linalg.norm(
+        position.sel(individual="id_0").values
+        - position.sel(individual="id_1").values
+    )
+    np.testing.assert_allclose(result.values, [expected])
+
+
+def test_compute_pairwise_distances_preserves_singleton_view(
+    valid_poses_dataset,
+):
+    """Test that singleton broadcast dimensions are preserved."""
+    position = valid_poses_dataset.position.expand_dims(view=["camera_0"])
+    pairs = {"id_0": "id_1"}
+
+    result = compute_pairwise_distances(position, "individual", pairs)
+
+    expected = compute_pairwise_distances(
+        position.isel(view=0, drop=True), "individual", pairs
+    ).expand_dims(view=["camera_0"])
+
+    xr.testing.assert_identical(result, expected)
