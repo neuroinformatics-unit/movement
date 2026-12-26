@@ -385,6 +385,13 @@ def compute_angular_time_derivative(
             vectors.isel(time=slice(1, None)),
         )
         time = data["time"].values
+        if not np.all(np.diff(time) > 0):
+            raise logger.error(
+                ValueError(
+                    "The 'time' coordinate must be strictly monotonically "
+                    "increasing."
+                )
+            )
         step_dt = xr.DataArray(np.diff(time), dims="time")
         midpoints = (time[:-1] + time[1:]) / 2
         result = (
