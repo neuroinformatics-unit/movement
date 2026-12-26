@@ -878,6 +878,7 @@ class TestAngularTimeDerivative:
                 data, **{"order": 1, **kwargs}
             )
 
+
 @pytest.mark.parametrize(
     "time_coords",
     [
@@ -890,7 +891,11 @@ def test_compute_angular_velocity_non_monotonic_time_raises(time_coords):
     position = xr.DataArray(
         np.array([[[0.0, 0.0]], [[1.0, 0.0]], [[1.0, 1.0]]]),
         dims=["time", "individual", "space"],
-        coords={"time": time_coords, "individual": ["a0"], "space": ["x", "y"]},
+        coords={
+            "time": time_coords,
+            "individual": ["a0"],
+            "space": ["x", "y"],
+        },
     )
     with pytest.raises(ValueError, match="strictly monotonically increasing"):
-       kinematics.compute_angular_velocity(position)
+        kinematics.compute_angular_velocity(position)
