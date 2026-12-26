@@ -102,8 +102,16 @@ def _cdist(
         }
     )
     result.name = "distance"
-    # Drop any squeezed coordinates
-    return result.squeeze(drop=True)
+    # Drop any squeezed coordinates, but keep the time dimension even when it
+    # holds a single frame, so that results can still be selected by time.
+    squeeze_dims = [
+        dim_name
+        for dim_name in result.dims
+        if dim_name != "time" and result.sizes[dim_name] == 1
+    ]
+    if squeeze_dims:
+        result = result.squeeze(dim=squeeze_dims, drop=True)
+    return result
 
 
 def compute_pairwise_distances(

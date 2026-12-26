@@ -177,6 +177,22 @@ def test_compute_pairwise_distances_with_valid_pairs(
         assert result.name == "distance"
 
 
+def test_compute_pairwise_distances_keeps_time_for_single_frame(
+    valid_poses_dataset,
+):
+    """A single-frame input keeps its time dimension in the result."""
+    single_frame = valid_poses_dataset.position.isel(time=[0])
+    result = compute_pairwise_distances(single_frame, "individual", "all")
+    assert "time" in result.dims
+    assert result.sizes["time"] == 1
+    assert result.time.values.tolist() == single_frame.time.values.tolist()
+    # selecting a frame before or after the computation gives the same result
+    full = compute_pairwise_distances(
+        valid_poses_dataset.position, "individual", "all"
+    )
+    xr.testing.assert_allclose(result, full.isel(time=[0]))
+
+
 @pytest.mark.parametrize(
     "ds, dim, pairs",
     [
