@@ -293,6 +293,7 @@ def napari_layers_to_ds(
     properties: dict,
     properties_with_nans: pd.DataFrame,
     attrs: dict | None = None,
+    original_ds: xr.Dataset | None = None,
 ) -> xr.Dataset:
     """Convert napari Points layer data to a ``movement`` dataset.
 
@@ -502,6 +503,28 @@ def napari_layers_to_ds(
         # e.g. the only edits were on a keypoint/individual just dropped.
         if not ds["edited"].any():
             ds = ds.drop_vars("edited")
+
+        if original_ds is not None:
+        # Preserve extra data variables not reconstructed from napari layers
+            core_vars = {"position", "confidence", "edited"}
+            extra_vars = {
+                name: var
+                for name, var in original_ds.data_vars.items()
+                if name not in core_vars
+            }
+            for name, var in extra_vars.items():
+            # Align to surviving keypoints/individuals if any were dropped
+                sel_coords = {
+                    dim: [c for c in var.coords[dim].values if c in ds.coords[dim].values]
+                    for dim in ("keypoint", "individual")
+                    if dim in var.dims and dim in ds.coords
+                }
+                ds[name] = var.sel(sel_coords) if sel_coords else var
+
+            # Restore original space coord order and dimension order
+            if "space" in original_ds.coords:
+                ds = ds.reindex(space=original_ds.coords["space"].values)
+            ds = ds.transpose(*original_ds.position.dims, ...)
         return ds
 
     raise NotImplementedError(
