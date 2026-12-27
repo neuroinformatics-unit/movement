@@ -70,7 +70,7 @@ class DataSaver(QWidget):
         # The button is only enabled for a valid movement points layer
         # (see _update_save_button_state), so the active layer is safe
         # to use.
-       
+
         layer = self.viewer.layers.selection.active
 
         file_path, _ = QFileDialog.getSaveFileName(

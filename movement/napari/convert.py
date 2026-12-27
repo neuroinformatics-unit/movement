@@ -505,7 +505,7 @@ def napari_layers_to_ds(
             ds = ds.drop_vars("edited")
 
         if original_ds is not None:
-        # Preserve extra data variables not reconstructed from napari layers
+            # Preserve extra data variables not reconstructed from napari layers
             core_vars = {"position", "confidence", "edited"}
             extra_vars = {
                 name: var
@@ -513,9 +513,13 @@ def napari_layers_to_ds(
                 if name not in core_vars
             }
             for name, var in extra_vars.items():
-            # Align to surviving keypoints/individuals if any were dropped
+                # Align to surviving keypoints/individuals if any were dropped
                 sel_coords = {
-                    dim: [c for c in var.coords[dim].values if c in ds.coords[dim].values]
+                    dim: [
+                        c
+                        for c in var.coords[dim].values
+                        if c in ds.coords[dim].values
+                    ]
                     for dim in ("keypoint", "individual")
                     if dim in var.dims and dim in ds.coords
                 }
