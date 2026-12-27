@@ -32,6 +32,7 @@ from movement.napari.layer_styles import BoxesStyle, PointsStyle, TracksStyle
 from movement.napari.layer_wiring import (
     DATASET_ATTRS_KEY,
     MAX_FRAME_IDX_KEY,
+    ORIGINAL_DS_KEY,
     POINTS_LAYER_KEY,
     POINTS_POSITION_KEY,
     POINTS_PROPERTIES_KEY,
@@ -238,6 +239,7 @@ class DataLoader(QWidget):
         # Convert to napari arrays
         self.data, self.data_bboxes, self.properties = ds_to_napari_layers(ds)
         self.ds_attrs = ds.attrs
+        self.original_ds = ds
         # Find rows that do not contain NaN values
         self.data_not_nan = ~np.any(np.isnan(self.data), axis=1)
         # Record which points had a NaN position originally as a property
@@ -299,6 +301,7 @@ class DataLoader(QWidget):
         metadata = {
             MAX_FRAME_IDX_KEY: max(self.data[:, 1]),
             POINTS_LAYER_KEY: True,
+            ORIGINAL_DS_KEY: self.original_ds,
             POINTS_PROPERTIES_KEY: self.properties,
             DATASET_ATTRS_KEY: self.ds_attrs,
         }

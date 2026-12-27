@@ -7,7 +7,9 @@ import xarray as xr
 from pandas.testing import assert_frame_equal
 
 from movement.io import save_dataset, save_poses
+from movement.kinematics import compute_speed
 from movement.napari.convert import ds_to_napari_layers, napari_layers_to_ds
+from movement.sample_data import fetch_dataset
 
 
 def set_some_confidence_values_to_nan(ds, individuals, time):
@@ -953,3 +955,28 @@ def test_never_detected_keypoint_dropped_on_round_trip(
 
     assert "left" not in ds_out.coords["keypoint"]
     xr.testing.assert_equal(ds_out, ds_in.drop_sel(keypoint="left"))
+
+
+def test_napari_layers_to_ds_preserves_extra_vars_and_dims():
+    """Test that extra data variables and original dim order are preserved."""
+    ds = fetch_dataset("DLC_two-mice.predictions.csv")
+    ds["speed"] = compute_speed(ds.position)
+    ds = ds.transpose("individual", "keypoint", "time", "space")
+
+    data, _, properties = ds_to_napari_layers(ds)
+    data_not_nan = ~np.any(np.isnan(data), axis=1)
+    properties["position_is_nan"] = ~data_not_nan
+
+    ds_saved = napari_layers_to_ds(
+        points_as_napari=data[data_not_nan, 1:],
+        properties=properties[data_not_nan]
+        .reset_index(drop=True)
+        .to_dict("list"),
+        properties_with_nans=properties,
+        attrs=ds.attrs,
+        original_ds=ds,
+    )
+
+    assert "speed" in ds_saved.data_vars
+    assert ds_saved.position.dims == ds.position.dims
+    xr.testing.assert_identical(ds_saved["speed"], ds["speed"])

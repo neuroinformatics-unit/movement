@@ -9,6 +9,7 @@ from movement.io import save_dataset
 from movement.napari.convert import napari_layers_to_ds
 from movement.napari.loader_widgets import (
     DATASET_ATTRS_KEY,
+    ORIGINAL_DS_KEY,
     POINTS_LAYER_KEY,
     POINTS_PROPERTIES_KEY,
 )
@@ -69,6 +70,7 @@ class DataSaver(QWidget):
         # The button is only enabled for a valid movement points layer
         # (see _update_save_button_state), so the active layer is safe
         # to use.
+
         layer = self.viewer.layers.selection.active
 
         file_path, _ = QFileDialog.getSaveFileName(
@@ -91,6 +93,7 @@ class DataSaver(QWidget):
                 properties=layer.properties,
                 properties_with_nans=layer.metadata[POINTS_PROPERTIES_KEY],
                 attrs=layer.metadata[DATASET_ATTRS_KEY],
+                original_ds=layer.metadata.get(ORIGINAL_DS_KEY),
             )
             save_dataset(ds, valid_path)
         except Exception as e:
