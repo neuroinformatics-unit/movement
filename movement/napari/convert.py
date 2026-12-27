@@ -288,6 +288,31 @@ def removed_points_mask(
     return removable & ~keys.present(live_frames, live_properties)
 
 
+def _preserve_original_ds_info(
+    ds: xr.Dataset,
+    original_ds: xr.Dataset,
+) -> xr.Dataset:
+    """Restore extra data variables, space coord order, and dim order."""
+    core_vars = {"position", "confidence", "edited"}
+    for name, var in original_ds.data_vars.items():
+        if name in core_vars:
+            continue
+        # Align to surviving keypoints/individuals if any were dropped
+        sel_coords = {
+            dim: [
+                c for c in var.coords[dim].values if c in ds.coords[dim].values
+            ]
+            for dim in ("keypoint", "individual")
+            if dim in var.dims and dim in ds.coords
+        }
+        ds[name] = var.sel(sel_coords) if sel_coords else var
+
+    # Restore original space coord order and dimension order
+    if "space" in original_ds.coords:
+        ds = ds.reindex(space=original_ds.coords["space"].values)
+    return ds.transpose(*original_ds.position.dims, ...)
+
+
 def napari_layers_to_ds(
     points_as_napari: np.ndarray,
     properties: dict,
@@ -373,165 +398,138 @@ def napari_layers_to_ds(
     properties_df = pd.DataFrame(properties)  # live data without nans
     fps = attrs.get("fps") if attrs is not None else None
 
-    if "keypoint" in properties_df.columns:
-        # Get full coordinates from the original properties with nan
-        time_coords = np.sort(properties_with_nans["time"].unique())
-        space_coords = ["x", "y"]
-        keypoint_coords = properties_with_nans["keypoint"].unique().tolist()
-        individual_coords = (
-            properties_with_nans["individual"].unique().tolist()
+    if "keypoint" not in properties_df.columns:
+        raise NotImplementedError(
+            "Reconstruction of bounding box datasets from napari layers "
+            "is not yet implemented."
         )
 
-        # Build position dataframe from napari's live point layer data
-        position_df = pd.DataFrame(
-            points_as_napari, columns=["frame", "y", "x"]
-        )
+    # Get full coordinates from the original properties with nan
+    time_coords = np.sort(properties_with_nans["time"].unique())
+    space_coords = ["x", "y"]
+    keypoint_coords = properties_with_nans["keypoint"].unique().tolist()
+    individual_coords = properties_with_nans["individual"].unique().tolist()
 
-        # Use the frame coordinate from the live napari layer as the
-        # source of truth for time. This avoids relying on
-        # properties_df["time"], which may become stale when users add
-        # points in napari because new points inherit the properties of
-        # the last selected point.
-        position_df["time"] = (
-            position_df["frame"] / fps if fps else position_df["frame"]
-        )
+    # Build position dataframe from napari's live point layer data
+    position_df = pd.DataFrame(points_as_napari, columns=["frame", "y", "x"])
 
-        position_df["keypoint"] = properties_df["keypoint"].to_numpy()
-        position_df["individual"] = properties_df["individual"].to_numpy()
-        # Points dragged in napari gain an `edited` flag; the column is
-        # absent until the first drag.
-        if "edited" not in properties_df.columns:
-            properties_df["edited"] = False
-
-        # Reconstruct the confidence and edited arrays from the live
-        # properties DataFrame
-        live_das = (
-            properties_df.set_index(["time", "keypoint", "individual"])[
-                ["confidence", "edited"]
-            ]
-            .to_xarray()
-            .reindex(
-                time=time_coords,
-                keypoint=keypoint_coords,
-                individual=individual_coords,
-            )
-        )
-        confidence_da = live_das["confidence"]
-
-        # Reconstruct the position array from the live napari Points layer
-        position_df = position_df.melt(
-            id_vars=["time", "frame", "keypoint", "individual"],
-            value_vars=["x", "y"],
-            var_name="space",
-            value_name="position",
-        )
-        position_da = (
-            position_df.set_index(["time", "space", "keypoint", "individual"])[
-                "position"
-            ]
-            .to_xarray()
-            .reindex(
-                time=time_coords,
-                space=space_coords,
-                keypoint=keypoint_coords,
-                individual=individual_coords,
-            )
-        )
-
-        removed = removed_points_mask(
-            properties_with_nans,
-            live_frames=points_as_napari[:, 0],
-            live_properties=properties_df,
-        )
-        loaded_das = (
-            properties_with_nans.assign(removed=removed)
-            .set_index(["time", "keypoint", "individual"])[
-                ["confidence", "position_is_nan", "removed"]
-            ]
-            .to_xarray()
-            .reindex(
-                time=time_coords,
-                keypoint=keypoint_coords,
-                individual=individual_coords,
-            )
-        )
-        # A point counts as edited if it was dragged in napari or removed
-        edited_da = (
-            live_das["edited"].fillna(False).astype(bool)
-            | loaded_das["removed"]
-        )
-
-        ds = xr.Dataset(
-            data_vars={
-                "position": position_da,
-                "confidence": confidence_da,
-                "edited": edited_da,
-            },
-            coords={
-                "time": time_coords,
-                "space": space_coords,
-                "keypoint": keypoint_coords,
-                "individual": individual_coords,
-            },
-            attrs=attrs if attrs is not None else {},
-        )
-        # Drop keypoints/individuals with no data left; never `time`.
-        # `edited` is excluded from the check: it's boolean (fill value
-        # False), so it's never "null" and would otherwise prevent any
-        # keypoint/individual from ever being dropped.
-        dropna_subset = ["position", "confidence"]
-        ds = ds.dropna(dim="keypoint", how="all", subset=dropna_subset).dropna(
-            dim="individual", how="all", subset=dropna_subset
-        )
-        if ds.sizes["keypoint"] == 0 or ds.sizes["individual"] == 0:
-            raise logger.error(
-                ValueError(
-                    "No points found in the napari layer. "
-                    "This happens when all points have been removed."
-                )
-            )
-        if properties_with_nans.attrs.get("individual_wise_confidence"):
-            # The loaded table contains the original score even for points
-            # with missing positions. Each keypoint has the same copy.
-            original = loaded_das["confidence"].isel(keypoint=0, drop=True)
-            # Only consider positions visible at load, which have been
-            # edited (NaN confidence) as changed.
-            changed = ~loaded_das["position_is_nan"] & confidence_da.isnull()
-            ds["confidence"] = original.where(~changed.any("keypoint"))
-
-        # Drop `edited` entirely if nothing survived the trim above:
-        # e.g. the only edits were on a keypoint/individual just dropped.
-        if not ds["edited"].any():
-            ds = ds.drop_vars("edited")
-
-        if original_ds is not None:
-            # Preserve extra data variables not reconstructed from napari layers
-            core_vars = {"position", "confidence", "edited"}
-            extra_vars = {
-                name: var
-                for name, var in original_ds.data_vars.items()
-                if name not in core_vars
-            }
-            for name, var in extra_vars.items():
-                # Align to surviving keypoints/individuals if any were dropped
-                sel_coords = {
-                    dim: [
-                        c
-                        for c in var.coords[dim].values
-                        if c in ds.coords[dim].values
-                    ]
-                    for dim in ("keypoint", "individual")
-                    if dim in var.dims and dim in ds.coords
-                }
-                ds[name] = var.sel(sel_coords) if sel_coords else var
-
-            # Restore original space coord order and dimension order
-            if "space" in original_ds.coords:
-                ds = ds.reindex(space=original_ds.coords["space"].values)
-            ds = ds.transpose(*original_ds.position.dims, ...)
-        return ds
-
-    raise NotImplementedError(
-        "Reconstruction of bounding box datasets from napari layers "
-        "is not yet implemented."
+    # Use the frame coordinate from the live napari layer as the
+    # source of truth for time. This avoids relying on
+    # properties_df["time"], which may become stale when users add
+    # points in napari because new points inherit the properties of
+    # the last selected point.
+    position_df["time"] = (
+        position_df["frame"] / fps if fps else position_df["frame"]
     )
+
+    position_df["keypoint"] = properties_df["keypoint"].to_numpy()
+    position_df["individual"] = properties_df["individual"].to_numpy()
+    # Points dragged in napari gain an `edited` flag; the column is
+    # absent until the first drag.
+    if "edited" not in properties_df.columns:
+        properties_df["edited"] = False
+
+    # Reconstruct the confidence and edited arrays from the live
+    # properties DataFrame
+    live_das = (
+        properties_df.set_index(["time", "keypoint", "individual"])[
+            ["confidence", "edited"]
+        ]
+        .to_xarray()
+        .reindex(
+            time=time_coords,
+            keypoint=keypoint_coords,
+            individual=individual_coords,
+        )
+    )
+    confidence_da = live_das["confidence"]
+
+    # Reconstruct the position array from the live napari Points layer
+    position_df = position_df.melt(
+        id_vars=["time", "frame", "keypoint", "individual"],
+        value_vars=["x", "y"],
+        var_name="space",
+        value_name="position",
+    )
+    position_da = (
+        position_df.set_index(["time", "space", "keypoint", "individual"])[
+            "position"
+        ]
+        .to_xarray()
+        .reindex(
+            time=time_coords,
+            space=space_coords,
+            keypoint=keypoint_coords,
+            individual=individual_coords,
+        )
+    )
+
+    removed = removed_points_mask(
+        properties_with_nans,
+        live_frames=points_as_napari[:, 0],
+        live_properties=properties_df,
+    )
+    loaded_das = (
+        properties_with_nans.assign(removed=removed)
+        .set_index(["time", "keypoint", "individual"])[
+            ["confidence", "position_is_nan", "removed"]
+        ]
+        .to_xarray()
+        .reindex(
+            time=time_coords,
+            keypoint=keypoint_coords,
+            individual=individual_coords,
+        )
+    )
+    # A point counts as edited if it was dragged in napari or removed
+    edited_da = (
+        live_das["edited"].fillna(False).astype(bool) | loaded_das["removed"]
+    )
+
+    ds = xr.Dataset(
+        data_vars={
+            "position": position_da,
+            "confidence": confidence_da,
+            "edited": edited_da,
+        },
+        coords={
+            "time": time_coords,
+            "space": space_coords,
+            "keypoint": keypoint_coords,
+            "individual": individual_coords,
+        },
+        attrs=attrs if attrs is not None else {},
+    )
+    # Drop keypoints/individuals with no data
+    # `edited` is excluded from the check: it's boolean (fill value
+    # False), so it's never "null" and would otherwise prevent any
+    # keypoint/individual from ever being dropped.
+    dropna_subset = ["position", "confidence"]
+    ds = ds.dropna(dim="keypoint", how="all", subset=dropna_subset).dropna(
+        dim="individual", how="all", subset=dropna_subset
+    )
+    if ds.sizes["keypoint"] == 0 or ds.sizes["individual"] == 0:
+        raise logger.error(
+            ValueError(
+                "No points found in the napari layer. "
+                "This happens when all points have been removed."
+            )
+        )
+    if properties_with_nans.attrs.get("individual_wise_confidence"):
+        # The loaded table contains the original score even for points
+        # with missing positions. Each keypoint has the same copy.
+        original = loaded_das["confidence"].isel(keypoint=0, drop=True)
+        # Only consider positions visible at load, which have been
+        # edited (NaN confidence) as changed.
+        changed = ~loaded_das["position_is_nan"] & confidence_da.isnull()
+        ds["confidence"] = original.where(~changed.any("keypoint"))
+
+    # Drop `edited` entirely if nothing survived the trim above:
+    # e.g. the only edits were on a keypoint/individual just dropped.
+    if not ds["edited"].any():
+        ds = ds.drop_vars("edited")
+
+    if original_ds is not None:
+        ds = _preserve_original_ds_info(ds, original_ds)
+
+    return ds
