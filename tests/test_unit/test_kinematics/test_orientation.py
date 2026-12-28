@@ -879,6 +879,7 @@ class TestAngularTimeDerivative:
             )
 
 
+@pytest.mark.parametrize("window", [None, 3])
 @pytest.mark.parametrize(
     "time_coords",
     [
@@ -886,7 +887,9 @@ class TestAngularTimeDerivative:
         [0.0, 1.0, 1.0],
     ],
 )
-def test_compute_angular_velocity_non_monotonic_time_raises(time_coords):
+def test_compute_angular_velocity_non_monotonic_time_raises(
+    time_coords, window
+):
     """Non-monotonic or duplicate time coordinates raise ValueError."""
     position = xr.DataArray(
         np.array([[[0.0, 0.0]], [[1.0, 0.0]], [[1.0, 1.0]]]),
@@ -898,4 +901,4 @@ def test_compute_angular_velocity_non_monotonic_time_raises(time_coords):
         },
     )
     with pytest.raises(ValueError, match="strictly monotonically increasing"):
-        kinematics.compute_angular_velocity(position)
+        kinematics.compute_angular_velocity(position, window=window)
