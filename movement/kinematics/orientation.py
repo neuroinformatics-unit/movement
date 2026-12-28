@@ -375,6 +375,14 @@ def compute_angular_time_derivative(
         data, {"time": [], "space": ["x", "y"]}, exact_coords=True
     )
     _validate_time_points(data, "angular time derivative")
+    time = data["time"].values
+    if not np.all(np.diff(time) > 0):
+        raise logger.error(
+            ValueError(
+                "The 'time' coordinate must be strictly monotonically "
+                "increasing."
+            )
+        )
     if window is None:
         # Mean angular velocity over each time step (divided along "time"
         # by name), interpolated from the step midpoints to the time
@@ -384,7 +392,6 @@ def compute_angular_time_derivative(
             vectors.isel(time=slice(None, -1)),
             vectors.isel(time=slice(1, None)),
         )
-        time = data["time"].values
         step_dt = xr.DataArray(np.diff(time), dims="time")
         midpoints = (time[:-1] + time[1:]) / 2
         result = (
