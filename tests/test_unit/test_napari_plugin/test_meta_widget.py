@@ -9,10 +9,9 @@ from movement.napari.loader_widgets import DataLoader
 from movement.napari.meta_widget import MovementMetaWidget
 
 
-def test_meta_widget_instantiation(make_napari_viewer_proxy):
+def test_meta_widget_instantiation(qapp, headless_napari_viewer):
     """Test that the meta widget can be properly instantiated."""
-    viewer = make_napari_viewer_proxy()
-    meta_widget = MovementMetaWidget(viewer)
+    meta_widget = MovementMetaWidget(headless_napari_viewer)
 
     # number of collapsible widgets
     assert len(meta_widget.collapsible_widgets) == 4
@@ -105,10 +104,14 @@ def test_show_individuals_checkbox_edit_timeline_widget(
     ],
 )
 def test_show_individuals_checkbox_enabled_only_for_multiple(
-    make_napari_viewer_proxy, add_movement_points, individuals, expect_enabled
+    qapp,
+    headless_napari_viewer,
+    add_movement_points,
+    individuals,
+    expect_enabled,
 ):
     """Disable "Display individuals" for single-individual datasets."""
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     meta_widget = MovementMetaWidget(viewer)
     checkbox = meta_widget.edit_controls.show_individuals_checkbox
 
@@ -121,7 +124,7 @@ def test_show_individuals_checkbox_enabled_only_for_multiple(
 
 
 def test_show_individuals_enabled_noop_without_a_movement_layer(
-    make_napari_viewer_proxy, add_movement_points
+    qapp, headless_napari_viewer, add_movement_points
 ):
     """Selecting a non-movement layer leaves the checkbox state untouched.
 
@@ -130,7 +133,7 @@ def test_show_individuals_enabled_noop_without_a_movement_layer(
     has nothing to enable/disable for and must return early -- without
     that guard it would crash reading ``.properties`` off ``None``.
     """
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     meta_widget = MovementMetaWidget(viewer)
     checkbox = meta_widget.edit_controls.show_individuals_checkbox
 
@@ -146,10 +149,10 @@ def test_show_individuals_enabled_noop_without_a_movement_layer(
 
 
 def test_show_individuals_unchecked_when_switching_to_single(
-    make_napari_viewer_proxy, add_movement_points
+    qapp, headless_napari_viewer, add_movement_points
 ):
     """Switching to a single-individual layer clears an active check."""
-    viewer = make_napari_viewer_proxy()
+    viewer = headless_napari_viewer
     meta_widget = MovementMetaWidget(viewer)
     checkbox = meta_widget.edit_controls.show_individuals_checkbox
 
