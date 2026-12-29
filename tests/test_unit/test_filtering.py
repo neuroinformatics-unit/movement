@@ -588,9 +588,9 @@ def test_filter_by_invalid_inputs(
 def test_filter_by_confidence_matches_previous_implementation(
     valid_dataset_no_nans, threshold, keep_points_with_nan_confidence, request
 ):
-    """Test that ``filter_by_confidence``, now a wrapper of ``filter_by``,
-    gives the same output as its previous implementation, including its
-    default threshold of 0.6 (``threshold=None`` uses the default).
+    """Test that ``filter_by_confidence`` gives the same output as its
+    previous implementation, and as ``filter_by``, including its default
+    threshold of 0.6 (``threshold=None`` uses the default).
     """
     ds = request.getfixturevalue(valid_dataset_no_nans)
     confidence = ds.confidence.copy()
@@ -619,6 +619,83 @@ def test_filter_by_confidence_matches_previous_implementation(
             keep_nan=keep_points_with_nan_confidence,
         ),
     )
+
+
+@pytest.mark.parametrize(
+    "modify_inputs, expected_times, expected_kept_times",
+    [
+        pytest.param(
+            lambda pos, conf: (pos, conf),
+            [0, 1, 2, 3, 4],
+            [2, 3, 4],
+            id="matching coordinates",
+        ),
+        pytest.param(
+            lambda pos, conf: (pos.isel(time=slice(1, 4)), conf),
+            [1, 2, 3],
+            [2, 3],
+            id="sliced position, full confidence",
+        ),
+        pytest.param(
+            lambda pos, conf: (pos, conf.assign_coords(time=conf.time + 2)),
+            [2, 3, 4],
+            [4],
+            id="partially overlapping coordinates",
+        ),
+        pytest.param(
+            lambda pos, conf: (pos, conf.assign_coords(time=conf.time + 0.5)),
+            [],
+            [],
+            id="shifted coordinates",
+        ),
+        pytest.param(
+            lambda pos, conf: (pos, conf.expand_dims(individual=["a", "b"])),
+            [0, 1, 2, 3, 4],
+            [2, 3, 4],
+            id="additional dimension",
+        ),
+    ],
+)
+def test_filter_by_confidence_aligns_inputs(
+    position_and_filter_values,
+    modify_inputs,
+    expected_times,
+    expected_kept_times,
+):
+    """Test that ``filter_by_confidence`` keeps aligning ``confidence`` with
+    ``data`` as before ``filter_by`` was introduced, instead of applying
+    the stricter checks of ``filter_by``.
+
+    Shared dimensions are aligned by label, keeping only the coordinates
+    present in both arrays, and dimensions present only in ``confidence``
+    are added to the output.
+    """
+    position, confidence = modify_inputs(*position_and_filter_values)
+    position_filtered = filter_by_confidence(position, confidence)
+    assert position_filtered.time.values.tolist() == expected_times
+    kept = position_filtered.notnull().all(
+        [d for d in position_filtered.dims if d != "time"]
+    )
+    assert position_filtered.time[kept].values.tolist() == expected_kept_times
+    assert set(position_filtered.dims) == set(position.dims) | set(
+        confidence.dims
+    )
+
+
+def test_filter_by_confidence_preserves_existing_nans(
+    position_and_filter_values,
+):
+    """Test that NaNs already present in the data remain NaN after
+    filtering by confidence, including where the point would be kept.
+    """
+    position, confidence = position_and_filter_values
+    position = position.copy()
+    position.loc[{"time": 3, "space": "x"}] = np.nan
+    position_filtered = filter_by_confidence(position, confidence)
+    # Times 0 and 1 are dropped (confidence < 0.6); time 3 was already NaN
+    assert position_filtered.isel(time=[0, 1]).isnull().all()
+    assert np.isnan(position_filtered.sel(time=3, space="x"))
+    assert position_filtered.isnull().sum() == 5
 
 
 @pytest.mark.parametrize(

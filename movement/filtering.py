@@ -49,13 +49,10 @@ def _validate_filter_array(
         ) from e
 
 
-def _threshold_mask(
-    filter_array: xr.DataArray, threshold: float | None, keep_nan: bool
-) -> xr.DataArray:
-    """Return a mask of the points in a numeric ``filter_array`` to keep.
+def _validate_threshold(threshold: float | None) -> float:
+    """Check that ``threshold`` is a real number other than NaN.
 
-    Points are kept where ``filter_array`` is greater than or equal to
-    ``threshold``, and also where it is NaN if ``keep_nan`` is True.
+    Returns ``threshold`` unchanged if it is valid.
     """
     if threshold is None:
         raise logger.error(
@@ -74,6 +71,17 @@ def _threshold_mask(
         )
     if np.isnan(threshold):
         raise logger.error(ValueError("threshold must not be NaN."))
+    return threshold
+
+
+def _threshold_mask(
+    filter_array: xr.DataArray, threshold: float, keep_nan: bool
+) -> xr.DataArray:
+    """Return a mask of the points in a numeric ``filter_array`` to keep.
+
+    Points are kept where ``filter_array`` is greater than or equal to
+    ``threshold``, and also where it is NaN if ``keep_nan`` is True.
+    """
     keep = filter_array >= threshold
     if keep_nan:
         keep = keep | filter_array.isnull()
@@ -188,6 +196,7 @@ def filter_by(
             )
         keep = filter_array
     elif np.issubdtype(dtype, np.integer) or np.issubdtype(dtype, np.floating):
+        threshold = _validate_threshold(threshold)
         keep = _threshold_mask(filter_array, threshold, keep_nan)
     else:
         raise logger.error(
@@ -220,10 +229,13 @@ def filter_by_confidence(
     ``keep_points_with_nan_confidence``.
 
     This is a convenience function for the common case of filtering by
-    confidence scores. It is equivalent to calling
+    confidence scores. When ``confidence`` has the same coordinates as
+    ``data`` along their shared dimensions, it is equivalent to calling
     :func:`movement.filtering.filter_by` with ``filter_array=confidence``
-    and ``keep_nan=keep_points_with_nan_confidence``, and is subject to the
-    same checks on the dimensions and coordinates of ``confidence``.
+    and ``keep_nan=keep_points_with_nan_confidence``. Unlike
+    :func:`movement.filtering.filter_by`, it does not check the dimensions
+    and coordinates of ``confidence``, which is aligned with ``data``
+    following :meth:`xarray.DataArray.where`.
 
     Parameters
     ----------
@@ -271,15 +283,14 @@ def filter_by_confidence(
     instead.
 
     """
-    # Call the undecorated filter_by, so that the operation is logged
-    # once, as filter_by_confidence, rather than twice.
-    return filter_by.__wrapped__(
-        data,
-        confidence,
-        threshold=threshold,
-        keep_nan=keep_points_with_nan_confidence,
-        print_report=print_report,
+    keep = _threshold_mask(
+        confidence, threshold, keep_points_with_nan_confidence
     )
+    data_filtered = data.where(keep)
+    if print_report:
+        print(report_nan_values(data, "input"))
+        print(report_nan_values(data_filtered, "output"))
+    return data_filtered
 
 
 @log_to_attrs
