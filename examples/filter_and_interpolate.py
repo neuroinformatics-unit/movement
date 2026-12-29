@@ -122,6 +122,27 @@ ds.position.squeeze().plot.line(
 # lasting < 1 second (or 40 frames).
 
 # %%
+# .. note::
+#   :func:`movement.filtering.filter_by_confidence` is a convenience
+#   function for the more general :func:`movement.filtering.filter_by`,
+#   which filters data by any boolean or numeric data array whose dimensions
+#   are a subset of the data's dimensions. The call above is equivalent to:
+#
+#   .. code-block:: python
+#
+#       filter_by(ds.position, ds.confidence, threshold=0.6)
+#
+#   With a boolean array, points are kept where the array is ``True`` and
+#   converted to NaN where it is ``False``, and no threshold is needed.
+#   For example, if points were manually edited in the ``movement`` napari
+#   plugin, the resulting dataset contains a boolean ``edited`` array,
+#   which we could use to drop the edited points:
+#
+#   .. code-block:: python
+#
+#       filter_by(ds.position, ~ds.edited)
+
+# %%
 # Interpolate over missing values
 # -------------------------------
 # Using  :func:`movement.filtering.interpolate_over_time`, we can
