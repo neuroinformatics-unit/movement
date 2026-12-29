@@ -49,6 +49,37 @@ def _validate_filter_array(
         ) from e
 
 
+def _threshold_mask(
+    filter_array: xr.DataArray, threshold: float | None, keep_nan: bool
+) -> xr.DataArray:
+    """Return a mask of the points in a numeric ``filter_array`` to keep.
+
+    Points are kept where ``filter_array`` is greater than or equal to
+    ``threshold``, and also where it is NaN if ``keep_nan`` is True.
+    """
+    if threshold is None:
+        raise logger.error(
+            ValueError(
+                "threshold must be provided when filter_array is numeric."
+            )
+        )
+    if not isinstance(threshold, Real) or isinstance(
+        threshold, bool | np.bool_
+    ):
+        raise logger.error(
+            TypeError(
+                "Expected threshold to be a real number, "
+                f"but got {type(threshold).__name__}."
+            )
+        )
+    if np.isnan(threshold):
+        raise logger.error(ValueError("threshold must not be NaN."))
+    keep = filter_array >= threshold
+    if keep_nan:
+        keep = keep | filter_array.isnull()
+    return keep
+
+
 @log_to_attrs
 def filter_by(
     data: xr.DataArray,
@@ -157,26 +188,7 @@ def filter_by(
             )
         keep = filter_array
     elif np.issubdtype(dtype, np.integer) or np.issubdtype(dtype, np.floating):
-        if threshold is None:
-            raise logger.error(
-                ValueError(
-                    "threshold must be provided when filter_array is numeric."
-                )
-            )
-        if not isinstance(threshold, Real) or isinstance(
-            threshold, bool | np.bool_
-        ):
-            raise logger.error(
-                TypeError(
-                    "Expected threshold to be a real number, "
-                    f"but got {type(threshold).__name__}."
-                )
-            )
-        if np.isnan(threshold):
-            raise logger.error(ValueError("threshold must not be NaN."))
-        keep = filter_array >= threshold
-        if keep_nan:
-            keep = keep | filter_array.isnull()
+        keep = _threshold_mask(filter_array, threshold, keep_nan)
     else:
         raise logger.error(
             TypeError(

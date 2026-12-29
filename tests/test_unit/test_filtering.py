@@ -566,8 +566,9 @@ def test_filter_by_invalid_inputs(
     errors, instead of silently broadcasting or aligning the inputs.
     """
     position, filter_values = position_and_filter_values
+    filter_array = filter_array_factory(filter_values)
     with pytest.raises(expected_exception, match=match):
-        filter_by(position, filter_array_factory(filter_values), **kwargs)
+        filter_by(position, filter_array, **kwargs)
 
 
 @pytest.mark.parametrize(
