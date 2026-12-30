@@ -98,16 +98,13 @@ def compute_forward_vector(
         {
             "time": [],
             "keypoint": [left_keypoint, right_keypoint],
-            "space": [],
         },
     )
-    if len(data.space) != 2:
-        raise logger.error(
-            ValueError(
-                "Input data must have exactly 2 spatial dimensions, but "
-                f"currently has {len(data.space)}."
-            )
-        )
+    validate_dims_coords(
+        data,
+        {"space": ["x", "y"]},
+        exact_coords=True,
+    )
     # Validate input keypoints
     if left_keypoint == right_keypoint:
         raise logger.error(
