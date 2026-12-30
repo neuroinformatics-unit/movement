@@ -51,6 +51,7 @@ def invalid_spatial_coords_for_forward_vector(
     """Return a position DataArray with 2D space coords other than x, y."""
     return valid_data_array_for_forward_vector.assign_coords(space=["a", "b"])
 
+
 @pytest.fixture
 def invalid_dimensions_for_forward_vector(valid_data_array_for_forward_vector):
     """Return a position DataArray in which the ``keypoint`` dimension has
