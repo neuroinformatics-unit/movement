@@ -45,6 +45,14 @@ def invalid_input_type_for_forward_vector(valid_data_array_for_forward_vector):
 
 
 @pytest.fixture
+def invalid_spatial_coords_for_forward_vector(
+    valid_data_array_for_forward_vector,
+):
+    """Return a position DataArray with 2D space coords other than x, y."""
+    return valid_data_array_for_forward_vector.assign_coords(space=["a", "b"])
+
+
+@pytest.fixture
 def invalid_dimensions_for_forward_vector(valid_data_array_for_forward_vector):
     """Return a position DataArray in which the ``keypoint`` dimension has
     been dropped.
@@ -136,7 +144,13 @@ def test_compute_forward_vector(valid_data_array_for_forward_vector):
         (
             "invalid_spatial_dimensions_for_forward_vector",
             ValueError,
-            "must have exactly 2 spatial dimensions",
+            "Dimension 'space' must only contain ['x', 'y'] as coordinates",
+            ["left_ear", "right_ear"],
+        ),
+        (
+            "invalid_spatial_coords_for_forward_vector",
+            ValueError,
+            "Input data must contain ['x', 'y'] in the 'space' coordinates.",
             ["left_ear", "right_ear"],
         ),
         (
