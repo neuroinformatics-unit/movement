@@ -720,4 +720,3 @@ and regions of interest.
 
 The video is rendered frame by frame from the viewer canvas, so it includes
 everything visible in the viewer at each selected frame.
-
