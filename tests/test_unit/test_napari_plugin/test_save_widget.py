@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 import xarray as xr
 from qtpy.QtGui import QCloseEvent
-from qtpy.QtWidgets import QPushButton
+from qtpy.QtWidgets import QComboBox, QPushButton
 
+from movement.io.save import get_supported_target_software
 from movement.napari.loader_widgets import (
     DATASET_ATTRS_KEY,
     POINTS_LAYER_KEY,
@@ -28,7 +29,20 @@ def data_saver_widget(headless_napari_viewer, qtbot):
 
 def test_data_saver_widget_instantiation(data_saver_widget):
     """Test that the save widget is properly instantiated."""
-    assert data_saver_widget.layout().rowCount() == 1
+    assert data_saver_widget.layout().rowCount() == 2
+    assert isinstance(data_saver_widget.target_software_combo, QComboBox)
+    assert (
+        data_saver_widget.target_software_combo.objectName()
+        == "target_software_combo"
+    )
+    assert sorted(
+        (
+            data_saver_widget.target_software_combo.itemText(i)
+            for i in range(data_saver_widget.target_software_combo.count())
+        ),
+        key=str.lower,
+    ) == sorted(get_supported_target_software(), key=str.lower)
+    assert data_saver_widget.target_software_combo.currentText() == "movement"
     assert isinstance(data_saver_widget.save_button, QPushButton)
     assert data_saver_widget.save_button.objectName() == "save_button"
     assert not data_saver_widget.save_button.isEnabled()
@@ -210,6 +224,87 @@ def test_save_failure_shows_error(
 
     mock_show_error.assert_called_once()
     assert not out_path.exists()
+
+
+@pytest.mark.parametrize(
+    "target_software, selected_filter, dialog_name, expected_name",
+    [
+        pytest.param(
+            "movement",
+            "movement (netCDF) (*.nc)",
+            "out",
+            "out.nc",
+            id="movement_default_filter",
+        ),
+        pytest.param(
+            "DeepLabCut",
+            "DeepLabCut (HDF5) (*.h5)",
+            "out",
+            "out.h5",
+            id="deeplabcut_hdf5_selected_filter",
+        ),
+        pytest.param(
+            "DeepLabCut",
+            "DeepLabCut (CSV) (*.csv)",
+            "out",
+            "out.csv",
+            id="deeplabcut_csv_selected_filter",
+        ),
+        pytest.param(
+            "SLEAP",
+            "SLEAP (HDF5) (*.h5)",
+            "out.h5",
+            "out.h5",
+            id="suffix_already_present",
+        ),
+        pytest.param(
+            "NWB",
+            None,
+            "out",
+            "out.nwb",
+            id="fallback_to_default_suffix",
+        ),
+    ],
+)
+def test_save_to_selected_target_software(
+    target_software,
+    selected_filter,
+    dialog_name,
+    expected_name,
+    tmp_path,
+    valid_poses_path_and_ds,
+    loaded_data_loader,
+    mocker,
+):
+    """Test that the selected target software is used for saving and the
+    matching file suffix and dialog filters are applied.
+    """
+    filepath, ds_loaded = valid_poses_path_and_ds
+    loader = loaded_data_loader(filepath, ds_loaded)
+    data_saver = DataSaver(loader.viewer)
+    loader.viewer.layers.selection.active = loader.points_layer
+    data_saver.target_software_combo.setCurrentText(target_software)
+    mock_save_dataset = mocker.patch(
+        "movement.napari.save_widget.save_dataset"
+    )
+    mock_dialog = mocker.patch(
+        "movement.napari.save_widget.QFileDialog.getSaveFileName",
+        return_value=(str(tmp_path / dialog_name), selected_filter),
+    )
+
+    data_saver._on_save_clicked()
+
+    expected_path = tmp_path / expected_name
+    mock_dialog.assert_called_once()
+    dialog_filter = mock_dialog.call_args.kwargs["filter"]
+    assert dialog_filter.startswith(f"{target_software} (")
+    mock_save_dataset.assert_called_once()
+    saved_ds, saved_path = mock_save_dataset.call_args.args
+    assert saved_path == expected_path
+    assert mock_save_dataset.call_args.kwargs["target_software"] == (
+        target_software
+    )
+    xr.testing.assert_equal(saved_ds, ds_loaded)
 
 
 def test_close_event_disconnects_selection_signal(data_saver_widget):
