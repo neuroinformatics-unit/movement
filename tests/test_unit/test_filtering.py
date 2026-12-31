@@ -323,3 +323,114 @@ def test_filter_by_confidence_on_proofread_data(
         0 if keep_points_with_nan_confidence else ds.position.size
     )
     assert helpers.count_nans(position_filtered) == expected_n_nans
+
+
+@pytest.fixture
+def interpolation_data():
+    """Return a 1D data array with missing values in gaps of varying sizes."""
+    return xr.DataArray(
+        [np.nan, 0.0, np.nan, np.nan, 100.0, np.nan],
+        dims="time",
+        coords={"time": np.arange(6)},
+    )
+
+
+@pytest.mark.parametrize(
+    "method, kwargs, expected",
+    [
+        pytest.param(
+            "ffill",
+            {},
+            [np.nan, 0.0, 0.0, 0.0, 100.0, 100.0],
+            id="ffill",
+        ),
+        pytest.param(
+            "bfill",
+            {},
+            [0.0, 0.0, 100.0, 100.0, 100.0, np.nan],
+            id="bfill",
+        ),
+        pytest.param(
+            "nearest",
+            {},
+            [np.nan, 0.0, 0.0, 100.0, 100.0, np.nan],
+            id="nearest",
+        ),
+        pytest.param(
+            "constant",
+            {"fill_value": -1.0},
+            [-1.0, 0.0, -1.0, -1.0, 100.0, -1.0],
+            id="constant",
+        ),
+        pytest.param(
+            "ffill",
+            {"max_gap": 1},
+            [np.nan, 0.0, 0.0, np.nan, 100.0, 100.0],
+            id="ffill_with_max_gap",
+        ),
+        pytest.param(
+            "bfill",
+            {"max_gap": 1},
+            [0.0, 0.0, np.nan, 100.0, 100.0, np.nan],
+            id="bfill_with_max_gap",
+        ),
+        pytest.param(
+            "nearest",
+            {"max_gap": 1},
+            [np.nan, 0.0, np.nan, np.nan, 100.0, np.nan],
+            id="nearest_with_max_gap",
+        ),
+        pytest.param(
+            "constant",
+            {"fill_value": -1.0, "max_gap": 1},
+            [-1.0, 0.0, np.nan, np.nan, 100.0, -1.0],
+            id="constant_with_max_gap",
+        ),
+        pytest.param(
+            "constant",
+            {"fill_value": -1.0, "max_gap": 2},
+            [-1.0, 0.0, -1.0, -1.0, 100.0, -1.0],
+            id="constant_with_max_gap_large_enough",
+        ),
+    ],
+)
+def test_interpolate_over_time_fill_methods(
+    interpolation_data, method, kwargs, expected
+):
+    """Test filling methods and their interaction with ``max_gap``."""
+    result = interpolate_over_time(interpolation_data, method=method, **kwargs)
+    expected_data = xr.DataArray(
+        expected,
+        dims="time",
+        coords={"time": interpolation_data.time},
+    )
+    xr.testing.assert_equal(result, expected_data)
+
+
+def test_interpolate_over_time_constant_preserves_dimensions():
+    """Test that constant filling works element-wise on a data array
+    with more than one dimension.
+    """
+    data = xr.DataArray(
+        [[np.nan, 1.0], [2.0, np.nan], [np.nan, np.nan], [4.0, 4.0]],
+        dims=("time", "space"),
+        coords={"time": np.arange(4), "space": ["x", "y"]},
+    )
+    result = interpolate_over_time(
+        data, method="constant", fill_value=-1.0, max_gap=1
+    )
+    expected = xr.DataArray(
+        [[-1.0, 1.0], [2.0, np.nan], [-1.0, np.nan], [4.0, 4.0]],
+        dims=("time", "space"),
+        coords={"time": data.time, "space": data.space},
+    )
+    assert result.dims == data.dims
+    xr.testing.assert_equal(result, expected)
+
+
+def test_interpolate_over_time_constant_requires_fill_value(
+    interpolation_data,
+):
+    """Test that ``fill_value`` is required for the constant method."""
+    with pytest.raises(ValueError, match="fill_value"):
+        interpolate_over_time(interpolation_data, method="constant")
