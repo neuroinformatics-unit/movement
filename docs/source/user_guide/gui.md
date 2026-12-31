@@ -476,11 +476,14 @@ Resetting does not change the file on disk, unless you
 To save your edits to a file:
 
 1. Select the `movement` points layer that contains the edits in the layer list.
-2. Expand the `Save tracked data` menu and click `Save`
+2. Expand the `Save tracked data` menu, choose a target format from the
+   `target software` dropdown, and click `Save`
    (enabled only when a `movement` points layer is selected).
 3. In the dialog that opens, choose a location and enter a file name.
-   The data is currently saved in `movement`'s native
-   [netCDF](target-netcdf) format.
+   The file extension is added automatically to match the selected format.
+   The default `movement` format saves the data in `movement`'s native
+   [netCDF](target-netcdf) format. Other formats supported by
+   `movement` can be selected for export.
 
 The saved file contains a valid
 [movement poses dataset](target-poses-and-bboxes-dataset) with:
