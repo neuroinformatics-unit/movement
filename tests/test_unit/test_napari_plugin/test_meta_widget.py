@@ -7,6 +7,7 @@ from qtpy.QtWidgets import QApplication
 
 from movement.napari.loader_widgets import DataLoader
 from movement.napari.meta_widget import MovementMetaWidget
+from movement.napari.video_export_widget import VideoExporter
 
 
 def test_meta_widget_instantiation(make_napari_viewer_proxy):
@@ -15,7 +16,7 @@ def test_meta_widget_instantiation(make_napari_viewer_proxy):
     meta_widget = MovementMetaWidget(viewer)
 
     # number of collapsible widgets
-    assert len(meta_widget.collapsible_widgets) == 4
+    assert len(meta_widget.collapsible_widgets) == 5
     assert meta_widget.edit_timeline_widget is None
 
     first_widget = meta_widget.collapsible_widgets[0]
@@ -33,6 +34,11 @@ def test_meta_widget_instantiation(make_napari_viewer_proxy):
     fourth_widget = meta_widget.collapsible_widgets[3]
     assert fourth_widget._text == "Define regions of interest"
     assert not fourth_widget.isExpanded()
+
+    fifth_widget = meta_widget.collapsible_widgets[4]
+    assert fifth_widget._text == "Export video"
+    assert not fifth_widget.isExpanded()
+    assert meta_widget.findChild(VideoExporter) is not None
 
 
 def test_edit_timeline_widget_collapsable_roundtrip(

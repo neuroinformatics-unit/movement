@@ -21,6 +21,7 @@ from movement.napari.layer_wiring import (
 from movement.napari.loader_widgets import DataLoader
 from movement.napari.regions_widget import RegionsWidget
 from movement.napari.save_widget import DataSaver
+from movement.napari.video_export_widget import VideoExporter
 
 
 class MovementMetaWidget(CollapsibleWidgetContainer):
@@ -75,6 +76,12 @@ class MovementMetaWidget(CollapsibleWidgetContainer):
             RegionsWidget(napari_viewer, parent=self),
             collapsible=True,
             widget_title="Define regions of interest",
+        )
+
+        self.add_widget(
+            VideoExporter(napari_viewer, parent=self),
+            collapsible=True,
+            widget_title="Export video",
         )
 
         loader_collapsible = self.collapsible_widgets[0]
