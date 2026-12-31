@@ -2,6 +2,7 @@
 
 from typing import Any, Literal
 
+import numpy as np
 import xarray as xr
 from scipy import signal
 from xarray.core.types import InterpOptions
@@ -76,27 +77,63 @@ def filter_by_confidence(
     return data_filtered
 
 
+def _short_nan_gaps_mask(isna: xr.DataArray, max_gap: int) -> xr.DataArray:
+    """Return a mask of NaN positions in runs of at most ``max_gap``."""
+
+    def _mask_1d(values: np.ndarray) -> np.ndarray:
+        mask = np.zeros(len(values), dtype=bool)
+        start = 0
+        while start < len(values):
+            if not values[start]:
+                start += 1
+                continue
+            end = start
+            while end < len(values) and values[end]:
+                end += 1
+            if end - start <= max_gap:
+                mask[start:end] = True
+            start = end
+        return mask
+
+    mask = xr.apply_ufunc(
+        _mask_1d,
+        isna,
+        input_core_dims=[["time"]],
+        output_core_dims=[["time"]],
+        vectorize=True,
+        output_dtypes=[bool],
+    )
+    return mask.transpose(*isna.dims)
+
+
 @log_to_attrs
 def interpolate_over_time(
     data: xr.DataArray,
-    method: InterpOptions = "linear",
+    method: InterpOptions
+    | Literal["bfill", "ffill", "nearest", "constant"] = "linear",
     max_gap: int | None = None,
     print_report: bool = False,
+    fill_value: float | None = None,
     **kwargs: Any,
 ) -> xr.DataArray:
-    """Fill in NaN values by interpolating over the ``time`` dimension.
+    """Fill in NaN values over the ``time`` dimension.
 
-    This function calls :meth:`xarray.DataArray.interpolate_na` and can pass
-    additional keyword arguments to it, depending on the chosen ``method``.
-    See the xarray documentation for more details.
+    For interpolating methods, this function calls
+    :meth:`xarray.DataArray.interpolate_na`. The methods ``bfill`` and
+    ``ffill`` call :meth:`xarray.DataArray.bfill` and
+    :meth:`xarray.DataArray.ffill`, respectively. The method ``constant``
+    replaces missing values with ``fill_value``.
 
     Parameters
     ----------
     data
-        The input data to be interpolated.
+        The input data to be filled.
     method
-        String indicating which method to use for interpolation.
-        Default is ``linear``.
+        String indicating how to fill missing values. Interpolating methods
+        accepted by :meth:`xarray.DataArray.interpolate_na` (e.g.
+        ``linear``, ``nearest``, ``cubic``) are supported, along with
+        ``bfill`` (backward fill), ``ffill`` (forward fill), and
+        ``constant``. Default is ``linear``.
     max_gap
         Maximum size of gap, a continuous sequence of missing observations
         (represented as NaNs), to fill.
@@ -105,33 +142,60 @@ def interpolate_over_time(
         (see Notes for more information).
     print_report
         Whether to print a report on the number of NaNs in the dataset
-        before and after interpolation. Default is ``False``.
+        before and after filling. Default is ``False``.
+    fill_value
+        Value used to replace missing values when ``method="constant"``.
+        Must be provided for that method and is ignored otherwise.
     **kwargs
-        Any ``**kwargs`` accepted by :meth:`xarray.DataArray.interpolate_na`,
-        which in turn passes them verbatim to the underlying
-        interpolation methods.
+        Additional keyword arguments passed to the underlying xarray method
+        (:meth:`xarray.DataArray.interpolate_na`,
+        :meth:`xarray.DataArray.bfill`, or
+        :meth:`xarray.DataArray.ffill`).
 
     Returns
     -------
     xarray.DataArray
-        The data where NaN values have been interpolated over
-        using the parameters provided.
+        The data with NaN values filled using the parameters provided.
+
+    Raises
+    ------
+    ValueError
+        If ``fill_value`` is not provided when ``method="constant"``.
 
     Notes
     -----
-    The ``max_gap`` parameter differs slightly from that in
-    :meth:`xarray.DataArray.interpolate_na`, in which the gap size
-    is defined as the difference between the ``time`` coordinate values
+    For interpolating methods, the ``max_gap`` parameter differs slightly
+    from that in :meth:`xarray.DataArray.interpolate_na`, in which the gap
+    size is defined as the difference between the ``time`` coordinate values
     at the first data point after a gap and the last value before a gap.
+    For ``bfill``, ``ffill``, and ``constant``, gaps are contiguous runs of
+    NaNs along ``time``, including at the array edges.
 
     """
-    data_interpolated = data.interpolate_na(
-        dim="time",
-        method=method,
-        use_coordinate=False,
-        max_gap=max_gap + 1 if max_gap is not None else None,
-        **kwargs,
-    )
+    if method in {"bfill", "ffill"}:
+        data_interpolated = getattr(data, method)(
+            dim="time", limit=max_gap, **kwargs
+        )
+    elif method == "constant":
+        if fill_value is None:
+            raise logger.error(
+                ValueError(
+                    "`fill_value` must be provided when method='constant'."
+                )
+            )
+        if max_gap is None:
+            data_interpolated = data.fillna(fill_value)
+        else:
+            gaps_mask = _short_nan_gaps_mask(data.isnull(), max_gap)
+            data_interpolated = data.where(~gaps_mask, fill_value)
+    else:
+        data_interpolated = data.interpolate_na(
+            dim="time",
+            method=method,
+            use_coordinate=False,
+            max_gap=max_gap + 1 if max_gap is not None else None,
+            **kwargs,
+        )
     if print_report:
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_interpolated, "output"))
