@@ -8,6 +8,7 @@ from xarray.core.types import InterpOptions
 
 from movement.utils.logging import log_to_attrs, logger
 from movement.utils.reports import report_nan_values
+from movement.validators.arrays import validate_dims_coords
 
 
 @log_to_attrs
@@ -74,6 +75,80 @@ def filter_by_confidence(
         print(report_nan_values(data, "input"))
         print(report_nan_values(data_filtered, "output"))
     return data_filtered
+
+
+@log_to_attrs
+def filter_short_trajectories(
+    ds: xr.Dataset,
+    min_frames: int,
+) -> xr.Dataset:
+    """Drop individuals with trajectories shorter than ``min_frames``.
+
+    A frame counts as valid for an individual when at least one of its
+    keypoints has complete spatial coordinates (poses dataset), or when its
+    position has complete spatial coordinates (bboxes dataset).
+
+    Parameters
+    ----------
+    ds
+        The input dataset.
+    min_frames
+        The minimum number of valid frames required to keep an individual's
+        trajectory. Must be a positive integer.
+
+    Returns
+    -------
+    xarray.Dataset
+        The dataset with individuals whose trajectories have fewer than
+        ``min_frames`` valid frames removed along the ``individual``
+        dimension.
+
+    Raises
+    ------
+    TypeError
+        If ``ds`` is not an :class:`xarray.Dataset` or ``min_frames`` is
+        not an integer.
+    ValueError
+        If ``ds`` does not contain a valid ``position`` array, if
+        ``min_frames`` is less than 1, or if no individuals remain.
+
+    """
+    if not isinstance(ds, xr.Dataset):
+        raise logger.error(TypeError("Input data must be an xarray.Dataset."))
+    if not isinstance(min_frames, int) or isinstance(min_frames, bool):
+        raise logger.error(TypeError("min_frames must be an integer."))
+    if min_frames < 1:
+        raise logger.error(
+            ValueError("min_frames must be a positive integer.")
+        )
+    if "position" not in ds:
+        raise logger.error(
+            ValueError("Input dataset must contain a 'position' variable.")
+        )
+    validate_dims_coords(
+        ds["position"], {"time": [], "space": [], "individual": []}
+    )
+    valid_frames = ds["position"].notnull().all(dim="space")
+    if "keypoint" in valid_frames.dims:
+        valid_frames = valid_frames.any(dim="keypoint")
+    valid_frames_per_individual = valid_frames.sum(dim="time")
+    keep = valid_frames_per_individual >= min_frames
+    extra_dims = [dim for dim in keep.dims if dim != "individual"]
+    if extra_dims:
+        keep = keep.any(dim=extra_dims)
+    if not keep.any():
+        raise logger.error(
+            ValueError(
+                "No individuals have trajectories with at least "
+                f"{min_frames} valid frames."
+            )
+        )
+    ds_filtered = ds.sel(individual=keep)
+    logger.info(
+        f"Kept {int(keep.sum())} of {keep.size} trajectories with at least "
+        f"{min_frames} valid frames."
+    )
+    return ds_filtered
 
 
 @log_to_attrs
