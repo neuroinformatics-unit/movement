@@ -6,6 +6,7 @@ import xarray as xr
 
 from movement.filtering import (
     filter_by_confidence,
+    filter_short_trajectories,
     interpolate_over_time,
     rolling_filter,
     savgol_filter,
@@ -323,3 +324,133 @@ def test_filter_by_confidence_on_proofread_data(
         0 if keep_points_with_nan_confidence else ds.position.size
     )
     assert helpers.count_nans(position_filtered) == expected_n_nans
+
+
+@pytest.mark.parametrize("valid_dataset", list_valid_datasets_without_nans)
+def test_filter_short_trajectories_keeps_long_trajectories(
+    valid_dataset, request
+):
+    """Test that all individuals are kept when every trajectory is long
+    enough, and that the operation is logged in the dataset attributes.
+    """
+    ds = request.getfixturevalue(valid_dataset)
+    n_frames = ds.sizes["time"]
+
+    filtered_ds = filter_short_trajectories(ds, min_frames=n_frames)
+
+    xr.testing.assert_equal(filtered_ds, ds)
+    assert "filter_short_trajectories" in filtered_ds.attrs["log"]
+
+
+def test_filter_short_trajectories_drops_short_poses(valid_poses_dataset):
+    """Test that an individual with too few valid frames is removed across
+    all data variables, while the remaining individual is untouched.
+    """
+    ds = valid_poses_dataset.copy(deep=True)
+    # Make id_0 valid only at the first frame
+    ds["position"].loc[{"individual": "id_0", "time": slice(1, None)}] = np.nan
+
+    filtered_ds = filter_short_trajectories(ds, min_frames=2)
+
+    assert list(filtered_ds.individual.values) == ["id_1"]
+    for var in filtered_ds.data_vars:
+        assert "individual" in filtered_ds[var].dims
+        assert filtered_ds[var].sizes["individual"] == 1
+        xr.testing.assert_equal(
+            filtered_ds[var],
+            ds[var].sel(individual=["id_1"]),
+        )
+
+
+def test_filter_short_trajectories_any_valid_keypoint_counts(
+    valid_poses_dataset,
+):
+    """Test that a frame counts as valid when at least one keypoint has
+    complete spatial coordinates.
+
+    All keypoints of ``id_0`` are missing at frames 3, 7 and 8, and only
+    the left keypoint is missing at frame 0. This leaves 7 valid frames
+    for ``id_0``. ``id_1`` has no missing values.
+    """
+    ds = valid_poses_dataset.copy(deep=True)
+    ds["position"].loc[{"individual": "id_0", "time": [3, 7, 8]}] = np.nan
+    ds["position"].loc[
+        {"individual": "id_0", "keypoint": "left", "time": 0}
+    ] = np.nan
+
+    filtered_ds = filter_short_trajectories(ds, min_frames=7)
+    assert list(filtered_ds.individual.values) == ["id_0", "id_1"]
+
+    filtered_ds = filter_short_trajectories(ds, min_frames=8)
+    assert list(filtered_ds.individual.values) == ["id_1"]
+
+    with pytest.raises(ValueError, match="No individuals"):
+        filter_short_trajectories(ds, min_frames=11)
+
+
+def test_filter_short_trajectories_drops_short_bboxes(
+    valid_bboxes_dataset_with_nan,
+):
+    """Test that an individual with partially missing bbox positions is
+    counted only on frames with complete spatial coordinates.
+
+    ``id_0`` is missing at frames 3, 7 and 8, leaving 7 valid frames.
+    """
+    ds = valid_bboxes_dataset_with_nan.copy(deep=True)
+
+    filtered_ds = filter_short_trajectories(ds, min_frames=7)
+    assert list(filtered_ds.individual.values) == ["id_0", "id_1"]
+
+    filtered_ds = filter_short_trajectories(ds, min_frames=8)
+    assert list(filtered_ds.individual.values) == ["id_1"]
+
+    with pytest.raises(ValueError, match="No individuals"):
+        filter_short_trajectories(ds, min_frames=11)
+
+
+@pytest.mark.parametrize(
+    "kwargs, expected_exception",
+    [
+        (
+            {"min_frames": 0},
+            pytest.raises(ValueError, match="positive integer"),
+        ),
+        (
+            {"min_frames": -1},
+            pytest.raises(ValueError, match="positive integer"),
+        ),
+        (
+            {"min_frames": 2.5},
+            pytest.raises(TypeError, match="must be an integer"),
+        ),
+        (
+            {"min_frames": True},
+            pytest.raises(TypeError, match="must be an integer"),
+        ),
+    ],
+)
+def test_filter_short_trajectories_invalid_min_frames(
+    valid_poses_dataset, kwargs, expected_exception
+):
+    """Test validation of the ``min_frames`` argument."""
+    with expected_exception:
+        filter_short_trajectories(valid_poses_dataset, **kwargs)
+
+
+def test_filter_short_trajectories_invalid_input(valid_poses_dataset):
+    """Test validation of the input dataset and its variables."""
+    with pytest.raises(TypeError, match="xarray.Dataset"):
+        filter_short_trajectories(valid_poses_dataset.position, min_frames=1)
+
+    with pytest.raises(ValueError, match="'position' variable"):
+        filter_short_trajectories(
+            valid_poses_dataset.drop_vars("position"), min_frames=1
+        )
+
+    with pytest.raises(ValueError, match="must contain"):
+        filter_short_trajectories(
+            valid_poses_dataset.assign(
+                position=valid_poses_dataset.position.isel(space=0, drop=True)
+            ),
+            min_frames=1,
+        )
