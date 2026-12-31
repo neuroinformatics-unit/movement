@@ -701,3 +701,23 @@ You can switch between region layers using the layers dropdown, or by
 selecting the layer directly in the `napari` layer list—both are kept in sync.
 The regions table updates to show only the shapes
 belonging to the selected layer.
+
+(target-export-video)=
+## Export a video
+
+You can export the current viewer view as an MP4 video.
+This is useful for presentations and demos of annotated tracks, keypoints,
+and regions of interest.
+
+1. Stage the visualisation in `napari` using the layers and widgets you want
+   to include, such as a background video or image, tracked data, and regions
+   of interest.
+2. Expand the `Export video` menu in the right-hand sidebar.
+3. Set the `Start frame` and `Stop frame` to select the part of the recording
+   to export, and adjust the `FPS` of the exported video if needed.
+   When a `movement` dataset is selected, its `fps` is used by default.
+4. Click `Export video` and choose a destination ending in `.mp4`.
+
+The video is rendered frame by frame from the viewer canvas, so it includes
+everything visible in the viewer at each selected frame.
+
