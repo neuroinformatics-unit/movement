@@ -136,6 +136,13 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/SajalDevX">
+                    <img src="https://avatars.githubusercontent.com/u/172371422?v=4" width="100;" alt="SajalDevX"/>
+                    <br />
+                    <sub><b>Sajal Kumar Jana</b></sub>
+                </a>
+            </td>
+            <td align="center">
                 <a href="https://github.com/AlgoFoe">
                     <img src="https://avatars.githubusercontent.com/u/88921846?v=4" width="100;" alt="AlgoFoe"/>
                     <br />
@@ -156,6 +163,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>HMorley</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/carlocastoldi">
                     <img src="https://avatars.githubusercontent.com/u/34198340?v=4" width="100;" alt="carlocastoldi"/>
@@ -163,8 +172,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>carlocastoldi</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/animeshsasan">
                     <img src="https://avatars.githubusercontent.com/u/40558191?v=4" width="100;" alt="animeshsasan"/>
@@ -177,13 +184,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <img src="https://avatars.githubusercontent.com/u/180023952?v=4" width="100;" alt="vtushar06"/>
                     <br />
                     <sub><b>Tushar-Verma</b></sub>
-                </a>
-            </td>
-            <td align="center">
-                <a href="https://github.com/SajalDevX">
-                    <img src="https://avatars.githubusercontent.com/u/172371422?v=4" width="100;" alt="SajalDevX"/>
-                    <br />
-                    <sub><b>Sajal Kumar Jana</b></sub>
                 </a>
             </td>
             <td align="center">
@@ -238,21 +238,12 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
-                <a href="https://github.com/mo-redaa">
-                    <img src="https://avatars.githubusercontent.com/u/174648255?v=4" width="100;" alt="mo-redaa"/>
-                    <br />
-                    <sub><b>Mohamed Reda</b></sub>
-                </a>
-            </td>
-            <td align="center">
                 <a href="https://github.com/ParthChatupale">
                     <img src="https://avatars.githubusercontent.com/u/175731228?v=4" width="100;" alt="ParthChatupale"/>
                     <br />
                     <sub><b>ParthChatupale</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/PP1703">
                     <img src="https://avatars.githubusercontent.com/u/183902662?v=4" width="100;" alt="PP1703"/>
@@ -260,6 +251,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Pratham P</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/Sarthak-Shreshtha01">
                     <img src="https://avatars.githubusercontent.com/u/78229815?v=4" width="100;" alt="Sarthak-Shreshtha01"/>
@@ -272,6 +265,13 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <img src="https://avatars.githubusercontent.com/u/174897802?v=4" width="100;" alt="Shreecharana24"/>
                     <br />
                     <sub><b>Shreecharana N</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/soujasK">
+                    <img src="https://avatars.githubusercontent.com/u/121026960?v=4" width="100;" alt="soujasK"/>
+                    <br />
+                    <sub><b>Soujas Kudchadkar</b></sub>
                 </a>
             </td>
             <td align="center">
@@ -333,14 +333,28 @@ This is automatically updated via GitHub Actions and should not be modified.
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/rpnchlr">
+                    <img src="https://avatars.githubusercontent.com/u/121367757?v=4" width="100;" alt="rpnchlr"/>
+                    <br />
+                    <sub><b>rudraksh</b></sub>
+                </a>
+            </td>
+		</tr>
+		<tr>
+            <td align="center">
                 <a href="https://github.com/yvonne0006">
                     <img src="https://avatars.githubusercontent.com/u/252261817?v=4" width="100;" alt="yvonne0006"/>
                     <br />
                     <sub><b>yvonne0006</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
+            <td align="center">
+                <a href="https://github.com/mo-redaa">
+                    <img src="https://avatars.githubusercontent.com/u/174648255?v=4" width="100;" alt="mo-redaa"/>
+                    <br />
+                    <sub><b>Mohamed Reda</b></sub>
+                </a>
+            </td>
             <td align="center">
                 <a href="https://github.com/roaldarbol">
                     <img src="https://avatars.githubusercontent.com/u/25629697?v=4" width="100;" alt="roaldarbol"/>
@@ -369,6 +383,8 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>L_Sowmya</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
             <td align="center">
                 <a href="https://github.com/Kayd-06">
                     <img src="https://avatars.githubusercontent.com/u/219890374?v=4" width="100;" alt="Kayd-06"/>
@@ -383,8 +399,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Kasra-Shirvanian</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/HarshdipSaha">
                     <img src="https://avatars.githubusercontent.com/u/141698575?v=4" width="100;" alt="HarshdipSaha"/>
@@ -413,6 +427,15 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>Haris shakeel</b></sub>
                 </a>
             </td>
+		</tr>
+		<tr>
+            <td align="center">
+                <a href="https://github.com/giri5hsharma">
+                    <img src="https://avatars.githubusercontent.com/u/193796042?v=4" width="100;" alt="giri5hsharma"/>
+                    <br />
+                    <sub><b>Girish Sharma</b></sub>
+                </a>
+            </td>
             <td align="center">
                 <a href="https://github.com/DPWebster">
                     <img src="https://avatars.githubusercontent.com/u/185731034?v=4" width="100;" alt="DPWebster"/>
@@ -427,8 +450,6 @@ This is automatically updated via GitHub Actions and should not be modified.
                     <sub><b>CeliaLrt</b></sub>
                 </a>
             </td>
-		</tr>
-		<tr>
             <td align="center">
                 <a href="https://github.com/Aniketsy">
                     <img src="https://avatars.githubusercontent.com/u/148300120?v=4" width="100;" alt="Aniketsy"/>
