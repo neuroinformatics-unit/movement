@@ -308,7 +308,7 @@ class TestBaseDatasetInputs:
         ids=["decreasing", "duplicate"],
     )
     def test_frame_array_unsigned_non_monotonic(self, dtype, frames):
-        """Test unsigned integer frame_array rejects decreasing/duplicate values."""
+        """Test unsigned frame_array rejects non-monotonic values."""
         stub_dataset_inputs_class = self.make_stub_dataset_inputs_class(
             dim_names=("time", "space")
         )
