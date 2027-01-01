@@ -298,6 +298,43 @@ class TestBaseDatasetInputs:
                 expected_frame_array,
             )
 
+    @pytest.mark.parametrize("dtype", [np.uint8, np.uint64])
+    @pytest.mark.parametrize(
+        "frames",
+        [
+            [5, 4, 3, 2, 1],
+            [0, 1, 1, 2, 3],
+        ],
+        ids=["decreasing", "duplicate"],
+    )
+    def test_frame_array_unsigned_non_monotonic(self, dtype, frames):
+        """Test unsigned frame_array rejects non-monotonic values."""
+        stub_dataset_inputs_class = self.make_stub_dataset_inputs_class(
+            dim_names=("time", "space")
+        )
+        position_array = np.zeros((5, 2))
+        frame_array = np.array(frames, dtype=dtype)[:, None]
+
+        with pytest.raises(ValueError, match="not monotonically increasing"):
+            stub_dataset_inputs_class(
+                position_array=position_array,
+                frame_array=frame_array,
+            )
+
+    def test_frame_array_non_numeric_dtype(self):
+        """Test non-numeric frame_array dtype is rejected."""
+        stub_dataset_inputs_class = self.make_stub_dataset_inputs_class(
+            dim_names=("time", "space")
+        )
+        position_array = np.zeros((2, 2))
+        frame_array = np.array([["1"], ["2"]], dtype=object)
+
+        with pytest.raises(ValueError, match="must be numeric"):
+            stub_dataset_inputs_class(
+                position_array=position_array,
+                frame_array=frame_array,
+            )
+
     @pytest.mark.parametrize(
         "fps, expected_time_unit", [(None, "frames"), (2, "seconds")]
     )

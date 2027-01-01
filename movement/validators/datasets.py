@@ -227,8 +227,16 @@ class _BaseDatasetInputs(ABC):
                 value,
                 expected_shape=(self.position_array.shape[time_dim_index], 1),
             )
+            # check frames are numeric
+            if not np.issubdtype(value.dtype, np.number):
+                raise logger.error(
+                    ValueError(
+                        f"Frame numbers in '{attribute.name}' must be "
+                        f"numeric, but got dtype '{value.dtype}'."
+                    )
+                )
             # check frames are monotonically increasing
-            if not np.all(np.diff(value, axis=0) >= 1):
+            if not np.all(value[1:] > value[:-1]):
                 raise logger.error(
                     ValueError(
                         f"Frame numbers in '{attribute.name}' are "
